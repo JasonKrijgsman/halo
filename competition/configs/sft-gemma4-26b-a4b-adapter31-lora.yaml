@@ -1,0 +1,63 @@
+# Stage 1A SFT: Gemma 4 26B-A4B surgical edit-span LoRA (Adapter 31 clean 154-row recipe).
+# Matches proven Adapter 30/31 training settings (rank 16, train alpha 32, global batch 4, lr 2e-4),
+# served at quarter strength (lora_alpha=8) after sweeping served_alpha in {6, 8, 12} on dev60.
+
+# --- Model ---
+model_name_or_path: google/gemma-4-26B-A4B-it
+moe_balancing: none
+attn_implementation: sdpa
+
+# --- Dataset (Halo PreprocessedDatasetMetadata with surgical edit-span labels) ---
+dataset: /mnt/halo/datasets/gemma4-26b-a4b-adapter31-sft/preprocessed
+max_length: 16384
+packing: false
+train_on_completions_only: true
+assistant_message_template: "<|turn>model\n"
+pad_token: <pad>
+
+# --- Parallelism ---
+expert_parallel_size: 1
+
+# --- PEFT (LoRA on language-model attention, exact Adapter 30/31 geometry) ---
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+use_rslora: false
+lora_dropout: 0.0
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+
+# --- Training (154 rows / 4 rows per step = 39 optimizer steps) ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+num_train_epochs: 1.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true
+seed: 20261019
+
+# --- Optimizer & Schedule ---
+learning_rate: 2.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 3
+max_grad_norm: 1.0
+
+# --- Checkpointing & Evaluation ---
+eval_strategy: steps
+eval_steps: 13
+save_strategy: steps
+save_steps: 13
+save_total_limit: 3
+save_only_model: true
+output_dir: /mnt/halo/checkpoints/sft-gemma4-26b-a4b-adapter31-r16
+
+# --- Logging & Loader ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2
