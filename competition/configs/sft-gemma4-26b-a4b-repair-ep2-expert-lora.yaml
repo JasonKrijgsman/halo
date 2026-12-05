@@ -1,0 +1,69 @@
+# Stage 1 SFT Ablation: Gemma 4 26B-A4B attention + Halo native grouped MoE expert LoRA (EP=2).
+# Adapts both language-model attention projections and all 128 routed MoE experts (gate_up_proj, down_proj).
+# Hardware: 2x B200 or 2x H200 (world_size=2, EP=2, DP=2; 1 * 8 * 2 = 16 rows per step, 27 steps).
+# Launch (2 GPUs):
+#   torchrun --nproc_per_node=2 scripts/training/sft.py competition/configs/sft-gemma4-26b-a4b-repair-ep2-expert-lora.yaml
+
+# --- Model ---
+model_name_or_path: google/gemma-4-26B-A4B-it
+moe_balancing: none
+attn_implementation: sdpa
+
+# --- Dataset (Halo PreprocessedDatasetMetadata with surgical edit-span labels) ---
+dataset: /tmp/gemma4-26b-a4b-repair-sft/preprocessed
+max_length: 16384
+packing: false
+train_on_completions_only: true
+assistant_message_template: "<|turn>model\n"
+pad_token: <pad>
+
+# --- Parallelism & MoE Precision ---
+expert_parallel_size: 2
+fp32_experts: true
+merge_expert_lora_on_save: true
+
+# --- PEFT + Native Grouped Expert LoRA ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+use_rslora: true
+lora_dropout: 0.05
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_up_proj
+- down_proj
+
+# --- Training (432 rows / (2 DP ranks * 8 grad_accum) = 27 optimizer steps) ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8
+num_train_epochs: 1.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true
+seed: 42
+
+# --- Optimizer & Schedule ---
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 2
+max_grad_norm: 1.0
+
+# --- Checkpointing & Evaluation ---
+eval_strategy: steps
+eval_steps: 9
+save_strategy: steps
+save_steps: 9
+save_total_limit: 2
+save_only_model: true
+output_dir: checkpoints/sft-gemma4-26b-a4b-repair-ep2-expert-lora
+
+# --- Logging & Loader ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2
