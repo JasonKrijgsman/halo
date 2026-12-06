@@ -81,8 +81,9 @@ def run_stage1_recipe(
     eval_steps: int,
 ) -> dict:
     import os
+    import subprocess
     import time
-    import whitehalo as wh
+    import yaml
 
     volume.reload()
     for subdir in ("hf", "hf/datasets", "tmp", "checkpoints"):
@@ -94,51 +95,63 @@ def run_stage1_recipe(
 
     os.chdir("/workspace")
     t0 = time.time()
-    cfg = wh.InlineConfig(
-        model_name_or_path="google/gemma-4-26B-A4B-it",
-        output_dir=output_dir,
-        dataset=(dataset_path,),
-        extra=(
-            wh.ConfigEntry(key="moe_balancing", value="none"),
-            wh.ConfigEntry(key="attn_implementation", value="sdpa"),
-            wh.ConfigEntry(key="max_length", value=16384),
-            wh.ConfigEntry(key="packing", value=False),
-            wh.ConfigEntry(key="train_on_completions_only", value=True),
-            wh.ConfigEntry(key="assistant_message_template", value="<|turn>model\n"),
-            wh.ConfigEntry(key="pad_token", value="<pad>"),
-            wh.ConfigEntry(key="expert_parallel_size", value=1),
-            wh.ConfigEntry(key="use_peft", value=True),
-            wh.ConfigEntry(key="lora_r", value=16),
-            wh.ConfigEntry(key="lora_alpha", value=32),
-            wh.ConfigEntry(key="use_rslora", value=False),
-            wh.ConfigEntry(key="lora_dropout", value=0.0),
-            wh.ConfigEntry(key="lora_target_modules", value=["q_proj", "k_proj", "v_proj", "o_proj"]),
-            wh.ConfigEntry(key="per_device_train_batch_size", value=1),
-            wh.ConfigEntry(key="per_device_eval_batch_size", value=1),
-            wh.ConfigEntry(key="gradient_accumulation_steps", value=4),
-            wh.ConfigEntry(key="num_train_epochs", value=1.0),
-            wh.ConfigEntry(key="gradient_checkpointing", value=True),
-            wh.ConfigEntry(key="gradient_checkpointing_kwargs", value={"use_reentrant": True}),
-            wh.ConfigEntry(key="seed", value=20261019),
-            wh.ConfigEntry(key="learning_rate", value=2.0e-4),
-            wh.ConfigEntry(key="lr_scheduler_type", value="cosine"),
-            wh.ConfigEntry(key="warmup_steps", value=warmup_steps),
-            wh.ConfigEntry(key="max_grad_norm", value=1.0),
-            wh.ConfigEntry(key="eval_strategy", value="steps"),
-            wh.ConfigEntry(key="eval_steps", value=eval_steps),
-            wh.ConfigEntry(key="save_strategy", value="steps"),
-            wh.ConfigEntry(key="save_steps", value=eval_steps),
-            wh.ConfigEntry(key="save_total_limit", value=3),
-            wh.ConfigEntry(key="save_only_model", value=True),
-            wh.ConfigEntry(key="logging_steps", value=1),
-            wh.ConfigEntry(key="logging_first_step", value=True),
-            wh.ConfigEntry(key="report_to", value="none"),
-            wh.ConfigEntry(key="remove_unused_columns", value=False),
-            wh.ConfigEntry(key="dataloader_num_workers", value=2),
-        ),
-    )
+    meta_path = Path(dataset_path) / "metadata.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    rendered_tpl = meta["rendered_chat_template"]
+    if meta.get("config", {}).get("chat_template") != rendered_tpl:
+        meta.setdefault("config", {})["chat_template"] = rendered_tpl
+        meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
-    result = wh.sft(cfg, nproc=1)
+    cfg_dict = {
+        "model_name_or_path": "google/gemma-4-26B-A4B-it",
+        "moe_balancing": "none",
+        "attn_implementation": "sdpa",
+        "dataset": dataset_path,
+        "chat_template": rendered_tpl,
+        "force_chat_template": True,
+        "max_length": 16384,
+        "packing": False,
+        "train_on_completions_only": True,
+        "assistant_message_template": "<|turn>model\n",
+        "pad_token": "<pad>",
+        "expert_parallel_size": 1,
+        "use_peft": True,
+        "lora_r": 16,
+        "lora_alpha": 32,
+        "use_rslora": False,
+        "lora_dropout": 0.0,
+        "lora_target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"],
+        "per_device_train_batch_size": 1,
+        "per_device_eval_batch_size": 1,
+        "gradient_accumulation_steps": 4,
+        "num_train_epochs": 1.0,
+        "gradient_checkpointing": True,
+        "gradient_checkpointing_kwargs": {"use_reentrant": True},
+        "seed": 20261019,
+        "learning_rate": 2.0e-4,
+        "lr_scheduler_type": "cosine",
+        "warmup_steps": warmup_steps,
+        "max_grad_norm": 1.0,
+        "eval_strategy": "steps",
+        "eval_steps": eval_steps,
+        "save_strategy": "steps",
+        "save_steps": eval_steps,
+        "save_total_limit": 3,
+        "save_only_model": True,
+        "output_dir": str(output_dir),
+        "logging_steps": 1,
+        "logging_first_step": True,
+        "report_to": "none",
+        "remove_unused_columns": False,
+        "dataloader_num_workers": 2,
+    }
+    cfg_path = Path("/mnt/halo/tmp") / f"{recipe_name}.yaml"
+    cfg_path.write_text(yaml.safe_dump(cfg_dict, sort_keys=False), encoding="utf-8")
+
+    result = subprocess.run(
+        ["torchrun", "--nproc_per_node=1", "/workspace/scripts/training/sft.py", str(cfg_path)],
+        check=False,
+    )
     elapsed = round(time.time() - t0, 2)
     if result.returncode != 0:
         volume.commit()
