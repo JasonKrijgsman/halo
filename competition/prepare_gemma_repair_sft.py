@@ -44,7 +44,7 @@ KAGGLE_BLOCKED_REPOS = frozenset(
     }
 )
 KAGGLE_BLOCKED_NORMS = frozenset({"httpx", "fastapi", "requests", "rich"})
-PERMITTED_TEACHER_PREFIXES = ("api-deepseek", "deepseek", "api-mistral", "glm")
+PERMITTED_TEACHER_PREFIXES = ("api-deepseek", "deepseek", "api-mistral", "glm", "gemma")
 REQUIRED_EDIT_PREFIX = "<|tool_call>call:edit_file{"
 GEMMA4_TOOL_RESPONSE_TOKEN = "<|tool_response>"
 

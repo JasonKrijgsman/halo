@@ -65,6 +65,64 @@ def _export_scaled_variants(ckpt_dir: Path, alphas: tuple[int, ...] = (6, 8, 12,
     return {"final_checkpoint": str(ckpt_dir), "variants": exported}
 
 
+def _compose_rank32_variants(
+    stage1_dir: Path,
+    stage2_ckpt_dir: Path,
+    out_root: Path,
+    stage2_alphas: tuple[int, ...] = (6, 8, 12, 16, 32),
+) -> dict[str, str]:
+    """Compose Stage 1 rank-16 LoRA (alpha=8) + Stage 2 rank-16 LoRA into an exact rank-32 LoRA on base Gemma 4."""
+    from safetensors.torch import load_file, save_file
+    import torch
+
+    if not stage1_dir.is_dir():
+        return {}
+    cfg1 = json.loads((stage1_dir / "adapter_config.json").read_text(encoding="utf-8"))
+    cfg2 = json.loads((stage2_ckpt_dir / "adapter_config.json").read_text(encoding="utf-8"))
+    r1 = int(cfg1["r"])
+    s1 = float(cfg1["lora_alpha"]) / r1
+    r2 = int(cfg2["r"])
+
+    st1 = load_file(str(stage1_dir / "adapter_model.safetensors"))
+    st2 = load_file(str(stage2_ckpt_dir / "adapter_model.safetensors"))
+    if set(st1.keys()) != set(st2.keys()):
+        raise ValueError(f"Stage 1 vs Stage 2 LoRA key mismatch: {len(st1)} vs {len(st2)}")
+
+    if out_root.exists():
+        shutil.rmtree(out_root)
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    exported: dict[str, str] = {}
+    for a2 in stage2_alphas:
+        s2 = float(a2) / r2
+        merged_tensors = {}
+        for k in sorted(st1.keys()):
+            t1 = st1[k]
+            t2 = st2[k]
+            if ".lora_A." in k:
+                merged_tensors[k] = torch.cat([t1, t2], dim=0).contiguous()
+            elif ".lora_B." in k:
+                b1 = (t1.float() * s1).to(t1.dtype)
+                b2 = (t2.float() * s2).to(t2.dtype)
+                merged_tensors[k] = torch.cat([b1, b2], dim=1).contiguous()
+            else:
+                raise ValueError(f"Unexpected LoRA tensor key: {k}")
+
+        dest = out_root / f"alpha-{a2}"
+        dest.mkdir(parents=True, exist_ok=True)
+        for item in stage1_dir.iterdir():
+            if item.is_file() and item.name not in ("adapter_model.safetensors", "adapter_config.json"):
+                shutil.copy2(item, dest / item.name)
+        save_file(merged_tensors, str(dest / "adapter_model.safetensors"))
+        out_cfg = dict(cfg1)
+        out_cfg["base_model_name_or_path"] = "google/gemma-4-26B-A4B-it"
+        out_cfg["r"] = r1 + r2
+        out_cfg["lora_alpha"] = r1 + r2
+        (dest / "adapter_config.json").write_text(json.dumps(out_cfg, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        exported[f"alpha_{a2}"] = str(dest)
+    return exported
+
+
 @app.function(
     image=image,
     cpu=8.0,
@@ -180,7 +238,12 @@ def run_stage2_kto(
         raise RuntimeError(f"{run_name} exited with code {result.returncode}")
 
     export_info = _export_scaled_variants(output_dir)
-    receipt = {"run_name": run_name, "elapsed_seconds": elapsed, **export_info}
+    comp_info = _compose_rank32_variants(
+        Path("/mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16/sft-gemma4-26b-a4b-bigrecipe1-r16-served-variants/alpha-8"),
+        Path(export_info["final_checkpoint"]),
+        output_dir / "rank32-composite-variants",
+    )
+    receipt = {"run_name": run_name, "elapsed_seconds": elapsed, **export_info, "composite_rank32": comp_info}
     (output_dir / "stage2_receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     volume.commit()
     return receipt
@@ -271,7 +334,60 @@ def run_stage2_offline_grpo(
         raise RuntimeError(f"{run_name} exited with code {result.returncode}")
 
     export_info = _export_scaled_variants(output_dir)
-    receipt = {"run_name": run_name, "elapsed_seconds": elapsed, **export_info}
+    comp_info = _compose_rank32_variants(
+        Path("/mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16/sft-gemma4-26b-a4b-bigrecipe1-r16-served-variants/alpha-8"),
+        Path(export_info["final_checkpoint"]),
+        output_dir / "rank32-composite-variants",
+    )
+    receipt = {"run_name": run_name, "elapsed_seconds": elapsed, **export_info, "composite_rank32": comp_info}
     (output_dir / "stage2_receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     volume.commit()
     return receipt
+
+
+@app.local_entrypoint()
+def main(
+    action: str = "merge",
+    learning_rate: float = 5.0e-6,
+    beta: float = 0.1,
+) -> None:
+    s1_alpha8 = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16/sft-gemma4-26b-a4b-bigrecipe1-r16-served-variants/alpha-8"
+    merged_path = "/mnt/halo/checkpoints/merged-gemma4-26b-a4b-br1-a8"
+
+    if action == "merge":
+        res = merge_stage1_adapter.remote(s1_alpha8, merged_path)
+        print(json.dumps(res, indent=2))
+    elif action == "kto":
+        jobs = [
+            (
+                "s2kto_policed",
+                merged_path,
+                "/mnt/halo/datasets/stage2-kto/kto_policed.jsonl",
+                "/mnt/halo/checkpoints/kto-gemma4-26b-a4b-policed-r16",
+                learning_rate,
+                beta,
+            ),
+            (
+                "s2kto_unpoliced",
+                merged_path,
+                "/mnt/halo/datasets/stage2-kto/kto_unpoliced.jsonl",
+                "/mnt/halo/checkpoints/kto-gemma4-26b-a4b-unpoliced-r16",
+                learning_rate,
+                beta,
+            ),
+        ]
+        handles = [run_stage2_kto.spawn(*j) for j in jobs]
+        receipts = [h.get() for h in handles]
+        print(json.dumps(receipts, indent=2))
+    elif action == "grpo":
+        res = run_stage2_offline_grpo.remote(
+            "s2grpo_policed",
+            merged_path,
+            "/mnt/halo/datasets/stage2-grpo/grpo_forked_policed.jsonl",
+            "/mnt/halo/checkpoints/grpo-gemma4-26b-a4b-policed-r16",
+            learning_rate,
+            0.04,
+        )
+        print(json.dumps(res, indent=2))
+    else:
+        raise ValueError(f"Unknown action: {action!r}")

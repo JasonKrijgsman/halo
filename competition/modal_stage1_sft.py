@@ -193,6 +193,26 @@ def main(which: str = "both") -> None:
                 36,
             )
         )
+    if which in ("wcmax", "wave2"):
+        jobs.append(
+            (
+                "wcmax_clean",
+                "/mnt/halo/datasets/gemma4-26b-a4b-wcmax-sft/preprocessed",
+                "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-wcmax-r16",
+                8,
+                60,
+            )
+        )
+    if which in ("unpolmax", "wave2"):
+        jobs.append(
+            (
+                "unpolmax_raw",
+                "/mnt/halo/datasets/gemma4-26b-a4b-unpolmax-sft/preprocessed",
+                "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-unpolmax-r16",
+                8,
+                60,
+            )
+        )
 
     handles = [run_stage1_recipe.spawn(*args) for args in jobs]
     receipts = [h.get() for h in handles]
