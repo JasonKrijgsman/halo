@@ -173,6 +173,7 @@ def run_stage2_kto(
     output_dir_str: str,
     learning_rate: float = 5.0e-6,
     beta: float = 0.1,
+    stage1_adapter_path: str = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16/sft-gemma4-26b-a4b-bigrecipe1-r16-served-variants/alpha-8",
 ) -> dict:
     import os
     import subprocess
@@ -239,7 +240,7 @@ def run_stage2_kto(
 
     export_info = _export_scaled_variants(output_dir)
     comp_info = _compose_rank32_variants(
-        Path("/mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16/sft-gemma4-26b-a4b-bigrecipe1-r16-served-variants/alpha-8"),
+        Path(stage1_adapter_path),
         Path(export_info["final_checkpoint"]),
         output_dir / "rank32-composite-variants",
     )
@@ -263,6 +264,7 @@ def run_stage2_offline_grpo(
     output_dir_str: str,
     learning_rate: float = 5.0e-6,
     kl_beta: float = 0.04,
+    stage1_adapter_path: str = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16/sft-gemma4-26b-a4b-bigrecipe1-r16-served-variants/alpha-8",
 ) -> dict:
     import os
     import subprocess
@@ -335,7 +337,7 @@ def run_stage2_offline_grpo(
 
     export_info = _export_scaled_variants(output_dir)
     comp_info = _compose_rank32_variants(
-        Path("/mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16/sft-gemma4-26b-a4b-bigrecipe1-r16-served-variants/alpha-8"),
+        Path(stage1_adapter_path),
         Path(export_info["final_checkpoint"]),
         output_dir / "rank32-composite-variants",
     )
@@ -353,6 +355,8 @@ def main(
 ) -> None:
     s1_alpha8 = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16/sft-gemma4-26b-a4b-bigrecipe1-r16-served-variants/alpha-8"
     merged_path = "/mnt/halo/checkpoints/merged-gemma4-26b-a4b-br1-a8"
+    wcmax_a6 = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-wcmax-r16/sft-gemma4-26b-a4b-wcmax-r16-served-variants/alpha-6"
+    merged_wcmax_a6 = "/mnt/halo/checkpoints/merged-gemma4-26b-a4b-wcmax-a6"
 
     if action == "merge":
         res = merge_stage1_adapter.remote(s1_alpha8, merged_path)
@@ -366,6 +370,7 @@ def main(
                 "/mnt/halo/checkpoints/kto-gemma4-26b-a4b-policed-r16",
                 learning_rate,
                 beta,
+                s1_alpha8,
             ),
             (
                 "s2kto_unpoliced",
@@ -374,6 +379,7 @@ def main(
                 "/mnt/halo/checkpoints/kto-gemma4-26b-a4b-unpoliced-r16",
                 learning_rate,
                 beta,
+                s1_alpha8,
             ),
         ]
         handles = [run_stage2_kto.spawn(*j) for j in jobs]
@@ -387,7 +393,40 @@ def main(
             "/mnt/halo/checkpoints/grpo-gemma4-26b-a4b-policed-r16",
             learning_rate,
             0.04,
+            s1_alpha8,
         )
         print(json.dumps(res, indent=2))
+    elif action == "wave3_wcmax":
+        merge_res = merge_stage1_adapter.remote(wcmax_a6, merged_wcmax_a6)
+        print("Merged wcmax-a6:", json.dumps(merge_res, indent=2), flush=True)
+        kto5_h = run_stage2_kto.spawn(
+            "w3kto_wcmax_lr5e6",
+            merged_wcmax_a6,
+            "/mnt/halo/datasets/stage2-kto/kto_policed.jsonl",
+            "/mnt/halo/checkpoints/kto-gemma4-26b-a4b-wcmax-lr5e6-r16",
+            5.0e-6,
+            beta,
+            wcmax_a6,
+        )
+        kto15_h = run_stage2_kto.spawn(
+            "w3kto_wcmax_lr15e6",
+            merged_wcmax_a6,
+            "/mnt/halo/datasets/stage2-kto/kto_policed.jsonl",
+            "/mnt/halo/checkpoints/kto-gemma4-26b-a4b-wcmax-lr15e6-r16",
+            1.5e-5,
+            beta,
+            wcmax_a6,
+        )
+        grpo15_h = run_stage2_offline_grpo.spawn(
+            "w3grpo_wcmax_lr15e6",
+            merged_wcmax_a6,
+            "/mnt/halo/datasets/stage2-grpo/grpo_forked_policed.jsonl",
+            "/mnt/halo/checkpoints/grpo-gemma4-26b-a4b-wcmax-lr15e6-r16",
+            1.5e-5,
+            0.04,
+            wcmax_a6,
+        )
+        receipts = [h.get() for h in (kto5_h, kto15_h, grpo15_h)]
+        print(json.dumps({"merge": merge_res, "wave3_rl": receipts}, indent=2))
     else:
         raise ValueError(f"Unknown action: {action!r}")
