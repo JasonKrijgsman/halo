@@ -33,7 +33,7 @@ image = (
 volume = modal.Volume.from_name("halo-gemma4-runs", create_if_missing=True, version=2)
 
 
-def _export_scaled_variants(ckpt_dir: Path, alphas: tuple[int, ...] = (6, 8, 12, 16, 32)) -> dict[str, str]:
+def _export_scaled_variants(ckpt_dir: Path, alphas: tuple[int, ...] = (4, 5, 6, 8, 12, 16, 32)) -> dict[str, str]:
     """Create ready-to-serve PEFT copies with lora_alpha set to each candidate inference strength."""
     adapter_cfg_path = ckpt_dir / "adapter_config.json"
     if not adapter_cfg_path.is_file():
@@ -79,6 +79,7 @@ def run_stage1_recipe(
     output_dir_str: str,
     warmup_steps: int,
     eval_steps: int,
+    target_modules: list[str] | None = None,
 ) -> dict:
     import os
     import subprocess
@@ -120,7 +121,7 @@ def run_stage1_recipe(
         "lora_alpha": 32,
         "use_rslora": False,
         "lora_dropout": 0.0,
-        "lora_target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"],
+        "lora_target_modules": target_modules or ["q_proj", "k_proj", "v_proj", "o_proj"],
         "per_device_train_batch_size": 1,
         "per_device_eval_batch_size": 1,
         "gradient_accumulation_steps": 4,
@@ -211,6 +212,29 @@ def main(which: str = "both") -> None:
                 "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-unpolmax-r16",
                 8,
                 60,
+            )
+        )
+    attn_plus_mlp = ["q_proj", "k_proj", "v_proj", "o_proj", "mlp.gate_proj", "mlp.up_proj", "mlp.down_proj"]
+    if which in ("wcmax_mlp", "wave3_mlp"):
+        jobs.append(
+            (
+                "w3_wcmax_mlp",
+                "/mnt/halo/datasets/gemma4-26b-a4b-wcmax-sft/preprocessed",
+                "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-wcmax-mlp-r16",
+                8,
+                60,
+                attn_plus_mlp,
+            )
+        )
+    if which in ("wcmax_postk_mlp", "wave3_mlp"):
+        jobs.append(
+            (
+                "w3_wcmax_postk_mlp",
+                "/mnt/halo/datasets/gemma4-26b-a4b-wcmax-postk-sft/preprocessed",
+                "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-wcmax-postk-mlp-r16",
+                8,
+                60,
+                attn_plus_mlp,
             )
         )
 
