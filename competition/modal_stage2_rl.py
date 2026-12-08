@@ -428,5 +428,16 @@ def main(
         )
         receipts = [h.get() for h in (kto5_h, kto15_h, grpo15_h)]
         print(json.dumps({"merge": merge_res, "wave3_rl": receipts}, indent=2))
+    elif action == "wave3_editonly_kto":
+        res = run_stage2_kto.remote(
+            "w3_editonly_kto_lr15e6",
+            merged_wcmax_a6,
+            "/mnt/halo/datasets/stage2-kto/kto_editonly_policed.jsonl",
+            "/mnt/halo/checkpoints/kto-gemma4-26b-a4b-wcmax-editonly-lr15e6-r16",
+            1.5e-5,
+            beta,
+            wcmax_a6,
+        )
+        print(json.dumps(res, indent=2))
     else:
         raise ValueError(f"Unknown action: {action!r}")
