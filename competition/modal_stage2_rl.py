@@ -76,7 +76,12 @@ def _compose_rank32_variants(
     out_root: Path,
     stage2_alphas: tuple[int, ...] = (4, 6, 8, 12, 16, 32),
 ) -> dict[str, str]:
-    """Compose Stage 1 rank-16 LoRA (alpha=8) + Stage 2 rank-16 LoRA into an exact rank-32 LoRA on base Gemma 4."""
+    """Compose Stage 1 rank-16 LoRA + Stage 2 rank-16 LoRA into an exact rank-32 LoRA on base Gemma 4.
+
+    Supports both matching target_modules (e.g. attention + attention) and superset/subset target_modules
+    (e.g. MLP+attention Stage 1 + attention-only Stage 2) by zero-padding missing rank blocks so every
+    module in union(target_modules) has uniform rank r1 + r2 = 32 for vLLM Punica kernels.
+    """
     from safetensors.torch import load_file, save_file
     import torch
 
@@ -90,8 +95,7 @@ def _compose_rank32_variants(
 
     st1 = load_file(str(stage1_dir / "adapter_model.safetensors"))
     st2 = load_file(str(stage2_ckpt_dir / "adapter_model.safetensors"))
-    if set(st1.keys()) != set(st2.keys()):
-        raise ValueError(f"Stage 1 vs Stage 2 LoRA key mismatch: {len(st1)} vs {len(st2)}")
+    all_keys = sorted(set(st1.keys()) | set(st2.keys()))
 
     if out_root.exists():
         shutil.rmtree(out_root)
@@ -101,14 +105,24 @@ def _compose_rank32_variants(
     for a2 in stage2_alphas:
         s2 = float(a2) / r2
         merged_tensors = {}
-        for k in sorted(st1.keys()):
-            t1 = st1[k]
-            t2 = st2[k]
+        for k in all_keys:
+            t1 = st1.get(k)
+            t2 = st2.get(k)
             if ".lora_A." in k:
+                if t1 is None:
+                    t1 = torch.zeros((r1, t2.shape[1]), dtype=t2.dtype)
+                if t2 is None:
+                    t2 = torch.zeros((r2, t1.shape[1]), dtype=t1.dtype)
                 merged_tensors[k] = torch.cat([t1, t2], dim=0).contiguous()
             elif ".lora_B." in k:
-                b1 = (t1.float() * s1).to(t1.dtype)
-                b2 = (t2.float() * s2).to(t2.dtype)
+                if t1 is None:
+                    b1 = torch.zeros((t2.shape[0], r1), dtype=t2.dtype)
+                else:
+                    b1 = (t1.float() * s1).to(t1.dtype)
+                if t2 is None:
+                    b2 = torch.zeros((t1.shape[0], r2), dtype=t1.dtype)
+                else:
+                    b2 = (t2.float() * s2).to(t2.dtype)
                 merged_tensors[k] = torch.cat([b1, b2], dim=1).contiguous()
             else:
                 raise ValueError(f"Unexpected LoRA tensor key: {k}")
@@ -123,6 +137,9 @@ def _compose_rank32_variants(
         out_cfg["base_model_name_or_path"] = "google/gemma-4-26B-A4B-it"
         out_cfg["r"] = r1 + r2
         out_cfg["lora_alpha"] = r1 + r2
+        mods1 = list(cfg1.get("target_modules") or [])
+        mods2 = list(cfg2.get("target_modules") or [])
+        out_cfg["target_modules"] = list(dict.fromkeys(mods1 + mods2))
         (dest / "adapter_config.json").write_text(json.dumps(out_cfg, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         exported[f"alpha_{a2}"] = str(dest)
     return exported
@@ -257,6 +274,48 @@ def run_stage2_kto(
 
 @app.function(
     image=image,
+    cpu=4.0,
+    memory=16384,
+    volumes={"/mnt/halo": volume},
+    timeout=1800,
+)
+def write_dataset_to_volume(remote_path_str: str, content_bytes: bytes) -> dict:
+    """Upload a local JSONL dataset file into /mnt/halo/datasets/... on CPU (zero GPU seconds)."""
+    volume.reload()
+    dest = Path(remote_path_str)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(content_bytes)
+    volume.commit()
+    rows = sum(1 for ln in content_bytes.splitlines() if ln.strip())
+    return {"remote_path": str(dest), "bytes": len(content_bytes), "rows": rows}
+
+
+@app.function(
+    image=image,
+    cpu=4.0,
+    memory=16384,
+    volumes={"/mnt/halo": volume},
+    timeout=1800,
+)
+def read_dir_tar_from_volume(remote_dir_str: str) -> bytes:
+    """Pack a directory on /mnt/halo (e.g. rank32-composite-variants) into a .tar.gz for local/Spark download."""
+    import io
+    import tarfile
+
+    volume.reload()
+    src = Path(remote_dir_str)
+    if not src.is_dir():
+        raise FileNotFoundError(f"Remote directory not found on Modal Volume: {src}")
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        for item in sorted(src.rglob("*")):
+            if item.is_file():
+                tf.add(item, arcname=str(item.relative_to(src)))
+    return buf.getvalue()
+
+
+@app.function(
+    image=image,
     gpu="B200",
     volumes={"/mnt/halo": volume},
     secrets=[modal.Secret.from_name("huggingface-secret")],
@@ -296,11 +355,9 @@ def run_stage2_offline_grpo(
         "force_chat_template": True,
         "log_decoded_samples": True,
         "tools_field": "tools",
-        "test_size": 0.05,
         "advantage_method": "quantile_norm",
         "loss_type": "dapo",
         "kl_beta": kl_beta,
-        "initial_min_log_prob": -0.5,
         "use_chunked_grpo_logprobs": True,
         "drop_degenerate_groups": True,
         "expert_parallel_size": 1,
@@ -311,8 +368,7 @@ def run_stage2_offline_grpo(
         "lora_dropout": 0.0,
         "lora_target_modules": target_modules or ["q_proj", "k_proj", "v_proj", "o_proj"],
         "per_device_train_batch_size": 1,
-        "per_device_eval_batch_size": 1,
-        "gradient_accumulation_steps": 4,
+        "gradient_accumulation_steps": 8,
         "num_train_epochs": num_train_epochs,
         "gradient_checkpointing": True,
         "gradient_checkpointing_kwargs": {"use_reentrant": True},
@@ -322,10 +378,8 @@ def run_stage2_offline_grpo(
         "warmup_steps": 3,
         "max_prompt_length": max_prompt_length,
         "max_completion_length": max_completion_length,
-        "save_strategy": "steps",
-        "save_steps": 18,
-        "eval_strategy": "steps",
-        "eval_steps": 18,
+        "save_strategy": "epoch",
+        "eval_strategy": "no",
         "save_total_limit": 2,
         "save_only_model": True,
         "output_dir": str(output_dir),
@@ -353,7 +407,18 @@ def run_stage2_offline_grpo(
         Path(export_info["final_checkpoint"]),
         output_dir / "rank32-composite-variants",
     )
-    receipt = {"run_name": run_name, "elapsed_seconds": elapsed, **export_info, "composite_rank32": comp_info}
+    # Approximate B200 cost at Modal's ~$6.25/hr ($0.001736/s)
+    approx_usd = round(elapsed * (6.25 / 3600.0), 4)
+    receipt = {
+        "run_name": run_name,
+        "kl_beta": kl_beta,
+        "learning_rate": learning_rate,
+        "num_train_epochs": num_train_epochs,
+        "elapsed_seconds": elapsed,
+        "approx_b200_usd": approx_usd,
+        **export_info,
+        "composite_rank32": comp_info,
+    }
     (output_dir / "stage2_receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     volume.commit()
     return receipt
@@ -478,12 +543,152 @@ def main(
     action: str = "merge",
     learning_rate: float = 5.0e-6,
     beta: float = 0.1,
+    kl_beta: float = 0.05,
+    num_train_epochs: float = 1.0,
+    run_name: str = "v8_grpo",
+    base_model_path: str = "/mnt/halo/checkpoints/merged-gemma4-26b-a4b-wcmax-a6",
+    stage1_adapter_path: str = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-wcmax-r16/sft-gemma4-26b-a4b-wcmax-r16-served-variants/alpha-6",
+    local_dataset: str = "",
+    local_unpoliced_dataset: str = "",
+    remote_dataset: str = "",
+    remote_dir: str = "",
+    local_out_dir: str = "",
+    output_dir: str = "",
 ) -> None:
     if action == "compare_workspace_smoke":
         h_img = smoke_image_halo.spawn()
         h_mnt = smoke_mounted_checkout.spawn()
         out = {"image_halo": h_img.get(), "mounted_checkout": h_mnt.get()}
         print(json.dumps(out, indent=2))
+        return
+
+    if action == "upload_dataset":
+        src = Path(local_dataset)
+        assert src.is_file(), f"Missing --local-dataset: {src}"
+        dst = remote_dataset or f"/mnt/halo/datasets/v8/{src.name}"
+        res = write_dataset_to_volume.remote(dst, src.read_bytes())
+        print(json.dumps(res, indent=2), flush=True)
+        return
+
+    if action == "download_dir":
+        import io
+        import tarfile
+
+        assert remote_dir and local_out_dir, "Pass --remote-dir and --local-out-dir"
+        tar_bytes = read_dir_tar_from_volume.remote(remote_dir)
+        dest = Path(local_out_dir)
+        dest.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tf:
+            tf.extractall(dest)
+        print(json.dumps({"downloaded_from": remote_dir, "extracted_to": str(dest), "tar_bytes": len(tar_bytes)}, indent=2), flush=True)
+        return
+
+    if action == "merge_custom":
+        assert stage1_adapter_path and base_model_path, "Pass --stage1-adapter-path and --base-model-path"
+        res = merge_stage1_adapter.remote(stage1_adapter_path, base_model_path)
+        print(json.dumps(res, indent=2), flush=True)
+        return
+
+    if action == "v8_pilot":
+        src = Path(local_dataset)
+        assert src.is_file(), f"Missing --local-dataset (policed_grpo.jsonl): {src}"
+        dst = remote_dataset or "/mnt/halo/datasets/v8/v8_pilot_edit_policed.jsonl"
+        up_res = write_dataset_to_volume.remote(dst, src.read_bytes())
+        print("Uploaded pilot dataset:", json.dumps(up_res), flush=True)
+
+        h_005 = run_stage2_offline_grpo.spawn(
+            f"{run_name}_kl005",
+            base_model_path,
+            dst,
+            f"/mnt/halo/checkpoints/{run_name}-kl005-r16",
+            learning_rate,
+            0.05,
+            stage1_adapter_path,
+            num_train_epochs,
+        )
+        h_010 = run_stage2_offline_grpo.spawn(
+            f"{run_name}_kl010",
+            base_model_path,
+            dst,
+            f"/mnt/halo/checkpoints/{run_name}-kl010-r16",
+            learning_rate,
+            0.10,
+            stage1_adapter_path,
+            num_train_epochs,
+        )
+        receipts = {"upload": up_res, "kl_005": h_005.get(), "kl_010": h_010.get()}
+        if local_out_dir:
+            out_p = Path(local_out_dir)
+            out_p.mkdir(parents=True, exist_ok=True)
+            (out_p / "v8_pilot_training_receipts.json").write_text(json.dumps(receipts, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(receipts, indent=2), flush=True)
+        return
+
+    if action == "v8_full_ablation":
+        pol_src = Path(local_dataset)
+        unpol_src = Path(local_unpoliced_dataset)
+        assert pol_src.is_file(), f"Missing --local-dataset (policed_grpo.jsonl): {pol_src}"
+        assert unpol_src.is_file(), f"Missing --local-unpoliced-dataset (unpoliced_grpo.jsonl): {unpol_src}"
+        pol_dst = f"/mnt/halo/datasets/v8/{run_name}_policed.jsonl"
+        unpol_dst = f"/mnt/halo/datasets/v8/{run_name}_unpoliced.jsonl"
+        up_pol = write_dataset_to_volume.remote(pol_dst, pol_src.read_bytes())
+        up_unpol = write_dataset_to_volume.remote(unpol_dst, unpol_src.read_bytes())
+        print("Uploaded full Policed & Unpoliced datasets:", json.dumps({"policed": up_pol, "unpoliced": up_unpol}), flush=True)
+
+        h_pol = run_stage2_offline_grpo.spawn(
+            f"{run_name}_policed",
+            base_model_path,
+            pol_dst,
+            f"/mnt/halo/checkpoints/{run_name}-policed-r16",
+            learning_rate,
+            kl_beta,
+            stage1_adapter_path,
+            num_train_epochs,
+        )
+        h_unpol = run_stage2_offline_grpo.spawn(
+            f"{run_name}_unpoliced",
+            base_model_path,
+            unpol_dst,
+            f"/mnt/halo/checkpoints/{run_name}-unpoliced-r16",
+            learning_rate,
+            kl_beta,
+            stage1_adapter_path,
+            num_train_epochs,
+        )
+        receipts = {"upload_policed": up_pol, "upload_unpoliced": up_unpol, "policed": h_pol.get(), "unpoliced": h_unpol.get()}
+        if local_out_dir:
+            out_p = Path(local_out_dir)
+            out_p.mkdir(parents=True, exist_ok=True)
+            (out_p / "v8_full_ablation_receipts.json").write_text(json.dumps(receipts, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(receipts, indent=2), flush=True)
+        return
+
+    if action == "v8_single_grpo":
+        dst = remote_dataset
+        up_res = None
+        if local_dataset:
+            src = Path(local_dataset)
+            assert src.is_file(), f"Missing --local-dataset: {src}"
+            dst = dst or f"/mnt/halo/datasets/v8/{run_name}.jsonl"
+            up_res = write_dataset_to_volume.remote(dst, src.read_bytes())
+        assert dst, "Pass --local-dataset or --remote-dataset"
+        ckpt_out = output_dir or f"/mnt/halo/checkpoints/{run_name}-r16"
+        res = run_stage2_offline_grpo.remote(
+            run_name,
+            base_model_path,
+            dst,
+            ckpt_out,
+            learning_rate,
+            kl_beta,
+            stage1_adapter_path,
+            num_train_epochs,
+        )
+        receipt = {"upload": up_res, "grpo": res}
+        if local_out_dir:
+            out_p = Path(local_out_dir)
+            out_p.mkdir(parents=True, exist_ok=True)
+            (out_p / f"{run_name}_receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(receipt, indent=2), flush=True)
         return
     s1_alpha8 = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16/sft-gemma4-26b-a4b-bigrecipe1-r16-served-variants/alpha-8"
     merged_path = "/mnt/halo/checkpoints/merged-gemma4-26b-a4b-br1-a8"

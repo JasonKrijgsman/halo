@@ -256,11 +256,19 @@ async def score_and_build(args: argparse.Namespace) -> dict[str, Any]:
             )
 
     if not args.eval_only:
+        # Place non-degenerate groups first so Halo's 100-row placeholder_test_split (when test_size is omitted)
+        # always sees >=1 non-degenerate group while TrainingSampler shuffles train groups randomly.
+        ordered_unpol = [r for r in unpoliced_rows if max(r["rewards"]) - min(r["rewards"]) > 1e-6] + [
+            r for r in unpoliced_rows if max(r["rewards"]) - min(r["rewards"]) <= 1e-6
+        ]
+        ordered_pol = [r for r in policed_rows if max(r["rewards"]) - min(r["rewards"]) > 1e-6] + [
+            r for r in policed_rows if max(r["rewards"]) - min(r["rewards"]) <= 1e-6
+        ]
         with unpoliced_path.open("w", encoding="utf-8") as fu:
-            for row in unpoliced_rows:
+            for row in ordered_unpol:
                 fu.write(json.dumps(row, ensure_ascii=False) + "\n")
         with policed_path.open("w", encoding="utf-8") as fp:
-            for row in policed_rows:
+            for row in ordered_pol:
                 fp.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     summary = {

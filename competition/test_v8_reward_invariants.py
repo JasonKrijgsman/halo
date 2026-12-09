@@ -128,3 +128,105 @@ def test_dev60_collapse_guard_triggers_on_each_threshold() -> None:
     g3 = evaluate_dev60_collapse_guard(parent, c_calls)
     assert g3["guard_passed"] is False and "mean tool calls" in g3["halt_reasons"][0]
 
+
+def test_compose_rank32_variants_algebraic_equivalence(tmp_path: Path) -> None:
+    import json
+    import types
+    from unittest.mock import MagicMock
+    from safetensors.torch import load_file, save_file
+    import torch
+
+    if "modal" not in sys.modules:
+        m_stub = MagicMock()
+        m_stub.App.return_value.function.side_effect = lambda *a, **kw: (lambda fn: fn)
+        m_stub.App.return_value.local_entrypoint.side_effect = lambda *a, **kw: (lambda fn: fn)
+        sys.modules["modal"] = m_stub
+    from competition.modal_stage2_rl import _compose_rank32_variants
+
+    s1_dir = tmp_path / "s1"
+    s2_dir = tmp_path / "s2"
+    out_dir = tmp_path / "comp"
+    s1_dir.mkdir()
+    s2_dir.mkdir()
+
+    # Stage 1 has both q_proj AND gate_proj (r=16, alpha=6); Stage 2 has ONLY q_proj (r=16, alpha=32)
+    (s1_dir / "adapter_config.json").write_text(
+        json.dumps({"r": 16, "lora_alpha": 6, "target_modules": ["q_proj", "gate_proj"]}),
+        encoding="utf-8",
+    )
+    (s2_dir / "adapter_config.json").write_text(
+        json.dumps({"r": 16, "lora_alpha": 32, "target_modules": ["q_proj"]}),
+        encoding="utf-8",
+    )
+    torch.manual_seed(42)
+    q_a1, q_b1 = torch.randn(16, 32), torch.randn(24, 16)
+    g_a1, g_b1 = torch.randn(16, 32), torch.randn(64, 16)
+    q_a2, q_b2 = torch.randn(16, 32), torch.randn(24, 16)
+
+    save_file(
+        {
+            "base_model.model.layers.0.self_attn.q_proj.lora_A.weight": q_a1,
+            "base_model.model.layers.0.self_attn.q_proj.lora_B.weight": q_b1,
+            "base_model.model.layers.0.mlp.gate_proj.lora_A.weight": g_a1,
+            "base_model.model.layers.0.mlp.gate_proj.lora_B.weight": g_b1,
+        },
+        str(s1_dir / "adapter_model.safetensors"),
+    )
+    save_file(
+        {
+            "base_model.model.layers.0.self_attn.q_proj.lora_A.weight": q_a2,
+            "base_model.model.layers.0.self_attn.q_proj.lora_B.weight": q_b2,
+        },
+        str(s2_dir / "adapter_model.safetensors"),
+    )
+
+    exported = _compose_rank32_variants(s1_dir, s2_dir, out_dir, stage2_alphas=(4, 6, 8))
+    assert set(exported.keys()) == {"alpha_4", "alpha_6", "alpha_8"}
+
+    comp6 = load_file(str(Path(exported["alpha_6"]) / "adapter_model.safetensors"))
+    cfg6 = json.loads((Path(exported["alpha_6"]) / "adapter_config.json").read_text(encoding="utf-8"))
+    assert cfg6["r"] == 32 and cfg6["lora_alpha"] == 32
+    assert cfg6["target_modules"] == ["q_proj", "gate_proj"]
+
+    # Check q_proj delta == (6/16)*B1@A1 + (6/16)*B2@A2
+    expected_q = (6.0 / 16.0) * (q_b1 @ q_a1) + (6.0 / 16.0) * (q_b2 @ q_a2)
+    actual_q = comp6["base_model.model.layers.0.self_attn.q_proj.lora_B.weight"] @ comp6[
+        "base_model.model.layers.0.self_attn.q_proj.lora_A.weight"
+    ]
+    assert torch.allclose(expected_q, actual_q, atol=1e-5)
+
+    # Check gate_proj delta == (6/16)*g_b1@g_a1 + 0 (uniform rank 32, zero perturbation!)
+    expected_g = (6.0 / 16.0) * (g_b1 @ g_a1)
+    g_b_comp = comp6["base_model.model.layers.0.mlp.gate_proj.lora_B.weight"]
+    g_a_comp = comp6["base_model.model.layers.0.mlp.gate_proj.lora_A.weight"]
+    assert g_b_comp.shape == (64, 32) and g_a_comp.shape == (32, 32)
+    assert torch.allclose(expected_g, g_b_comp @ g_a_comp, atol=1e-5)
+
+
+def test_standalone_junit_and_protected_file_stripping() -> None:
+    from competition.standalone_swe_runner import strip_protected_files_from_patch, validate_junit_xml
+
+    # Empty XML (e.g. premature os._exit(0)) must fail
+    ok, _ = validate_junit_xml("")
+    assert not ok
+
+    # Missing required test function from test_patch must fail
+    tp = "+def test_regression_123():\n+    assert True\n"
+    xml_other = '<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase classname="t" name="test_unrelated"/></testsuite>'
+    assert validate_junit_xml(xml_other, test_patch=tp)[0] is False
+
+    xml_good = '<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase classname="t" name="test_regression_123"/></testsuite>'
+    assert validate_junit_xml(xml_good, test_patch=tp)[0] is True
+
+    # Protected test/config edits must be stripped while keeping library source edits
+    patch = (
+        "diff --git a/pkg/core.py b/pkg/core.py\n"
+        "--- a/pkg/core.py\n+++ b/pkg/core.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n"
+        "diff --git a/tests/test_core.py b/tests/test_core.py\n"
+        "--- a/tests/test_core.py\n+++ b/tests/test_core.py\n@@ -1 +1 @@\n-assert False\n+assert True\n"
+    )
+    cleaned = strip_protected_files_from_patch(patch)
+    assert "pkg/core.py" in cleaned
+    assert "tests/test_core.py" not in cleaned
+
+
