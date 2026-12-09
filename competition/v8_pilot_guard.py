@@ -70,6 +70,25 @@ def paired_mcnemar_test(
 
     parent_passes = both_pass + parent_only
     cand_passes = both_pass + cand_only
+
+    def _side_telemetry(rmap: dict[str, dict[str, Any]]) -> dict[str, float | int]:
+        patches = sum(1 for tid in shared if int(rmap[tid].get("patch_bytes") or 0) > 0)
+        no_patch = len(shared) - patches
+        at_20 = sum(
+            1
+            for tid in shared
+            if int(rmap[tid].get("tool_calls") or 0) >= 20
+            or rmap[tid].get("ended_by") == "call_limit"
+            or rmap[tid].get("outcome") == "call_limit"
+        )
+        mean_calls = round(sum(float(rmap[tid].get("tool_calls") or 0.0) for tid in shared) / len(shared), 3)
+        return {
+            "submitted_patches": patches,
+            "runs_without_patch": no_patch,
+            "runs_at_20_tool_calls": at_20,
+            "mean_tool_calls": mean_calls,
+        }
+
     return {
         "shared_tasks": len(shared),
         "parent_passes": parent_passes,
@@ -84,6 +103,8 @@ def paired_mcnemar_test(
         "p_value_two_sided": round(p_two_sided, 6),
         "alpha": alpha,
         "candidate_beats_parent_statistically": bool(cand_passes > parent_passes and p_one_sided < alpha),
+        "parent_telemetry": _side_telemetry(parent_rows),
+        "candidate_telemetry": _side_telemetry(candidate_rows),
     }
 
 
@@ -183,6 +204,86 @@ def evaluate_investigation_file_hit_link(continuation_rollouts_jsonl: Path, alph
     }
 
 
+def paired_multiseed_comparison(
+    baseline_dir: Path,
+    candidate_dir: Path,
+    seeds: tuple[int, ...] = (20261030, 20261031, 20261101),
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """Per-seed and 3-seed per-task paired comparison between baseline and candidate directories."""
+    per_seed: dict[str, Any] = {}
+    base_by_seed: dict[int, dict[str, dict[str, Any]]] = {}
+    cand_by_seed: dict[int, dict[str, dict[str, Any]]] = {}
+    pooled_base: dict[str, dict[str, Any]] = {}
+    pooled_cand: dict[str, dict[str, Any]] = {}
+
+    for sd in seeds:
+        b_rows = load_results_by_task(baseline_dir / f"seed_{sd}" / "results.jsonl")
+        c_rows = load_results_by_task(candidate_dir / f"seed_{sd}" / "results.jsonl")
+        base_by_seed[sd] = b_rows
+        cand_by_seed[sd] = c_rows
+        per_seed[str(sd)] = paired_mcnemar_test(b_rows, c_rows, alpha=alpha)
+        for tid, row in b_rows.items():
+            pooled_base[f"{sd}:{tid}"] = row
+        for tid, row in c_rows.items():
+            pooled_cand[f"{sd}:{tid}"] = row
+
+    shared_tasks = sorted(set.intersection(*(set(base_by_seed[sd]) & set(cand_by_seed[sd]) for sd in seeds)))
+    task_diffs: list[int] = []
+    base_maj: dict[str, dict[str, Any]] = {}
+    cand_maj: dict[str, dict[str, Any]] = {}
+    cand_more_seeds = 0
+    base_more_seeds = 0
+    equal_seeds = 0
+
+    for tid in shared_tasks:
+        b_cnt = sum(
+            1
+            for sd in seeds
+            if base_by_seed[sd][tid].get("outcome") == "pass" or base_by_seed[sd][tid].get("resolved") is True
+        )
+        c_cnt = sum(
+            1
+            for sd in seeds
+            if cand_by_seed[sd][tid].get("outcome") == "pass" or cand_by_seed[sd][tid].get("resolved") is True
+        )
+        diff = c_cnt - b_cnt
+        task_diffs.append(diff)
+        if diff > 0:
+            cand_more_seeds += 1
+        elif diff < 0:
+            base_more_seeds += 1
+        else:
+            equal_seeds += 1
+        base_maj[tid] = {"outcome": "pass" if b_cnt >= (len(seeds) // 2 + 1) else "fail", "patch_bytes": 1 if b_cnt else 0, "tool_calls": 0}
+        cand_maj[tid] = {"outcome": "pass" if c_cnt >= (len(seeds) // 2 + 1) else "fail", "patch_bytes": 1 if c_cnt else 0, "tool_calls": 0}
+
+    non_zero = [d for d in task_diffs if d != 0]
+    if non_zero:
+        wilcoxon_p = float(stats.wilcoxon(non_zero, alternative="greater").pvalue)
+    else:
+        wilcoxon_p = 1.0
+
+    b_means = [per_seed[str(sd)]["parent_passes"] for sd in seeds]
+    c_means = [per_seed[str(sd)]["candidate_passes"] for sd in seeds]
+    return {
+        "seeds": list(seeds),
+        "shared_tasks_across_all_seeds": len(shared_tasks),
+        "baseline_passes_per_seed": b_means,
+        "candidate_passes_per_seed": c_means,
+        "baseline_mean_passes": round(sum(b_means) / len(seeds), 4),
+        "candidate_mean_passes": round(sum(c_means) / len(seeds), 4),
+        "mean_gain_tasks": round((sum(c_means) - sum(b_means)) / len(seeds), 4),
+        "tasks_where_candidate_won_more_seeds": cand_more_seeds,
+        "tasks_where_baseline_won_more_seeds": base_more_seeds,
+        "tasks_tied_across_seeds": equal_seeds,
+        "wilcoxon_per_task_3seed_p_greater": round(wilcoxon_p, 6),
+        "majority_vote_mcnemar": paired_mcnemar_test(base_maj, cand_maj, alpha=alpha),
+        "pooled_372_runs_mcnemar": paired_mcnemar_test(pooled_base, pooled_cand, alpha=alpha),
+        "per_seed": per_seed,
+    }
+
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -203,6 +304,12 @@ def parse_args() -> argparse.Namespace:
     p_inv.add_argument("--alpha", type=float, default=0.05)
     p_inv.add_argument("--out-json", type=Path, default=None)
 
+    p_3s = sub.add_parser("paired-3seed", help="Run per-seed and 3-seed per-task paired comparison across seed_* folders.")
+    p_3s.add_argument("--baseline-dir", type=Path, required=True)
+    p_3s.add_argument("--candidate-dir", type=Path, required=True)
+    p_3s.add_argument("--alpha", type=float, default=0.05)
+    p_3s.add_argument("--out-json", type=Path, default=None)
+
     return p.parse_args()
 
 
@@ -221,6 +328,8 @@ def main() -> int:
         )
     elif args.cmd == "inv-check":
         res = evaluate_investigation_file_hit_link(args.rollouts_jsonl, alpha=args.alpha)
+    elif args.cmd == "paired-3seed":
+        res = paired_multiseed_comparison(args.baseline_dir, args.candidate_dir, alpha=args.alpha)
     else:
         return 1
 

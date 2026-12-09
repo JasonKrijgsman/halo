@@ -385,7 +385,12 @@ def run_rollout_shard_worker(args: argparse.Namespace) -> int:
                 print(f"[worker {os.getpid()}] SKIP {sit_id}: got {len(first_choices)}/{args.num_branches} choices", flush=True)
                 return
 
-            max_branch_calls = 20 if args.continue_to_end else args.max_branch_tool_calls
+            prior_calls_used = int(sit.get("tool_calls_used") or 0)
+            rem_budget = max(0, 20 - prior_calls_used)
+            if rem_budget <= 0:
+                print(f"[worker {os.getpid()}] SKIP {sit_id}: prior tool_calls_used={prior_calls_used} >= 20", flush=True)
+                return
+            max_branch_calls = rem_budget if args.continue_to_end else min(args.max_branch_tool_calls, rem_budget)
             branches_data: list[dict[str, Any]] = []
 
             for b_idx, choice0 in enumerate(first_choices):

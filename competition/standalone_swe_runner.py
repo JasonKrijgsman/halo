@@ -1383,6 +1383,13 @@ def run_single_task_standalone(
                 else:
                     resp_obj = {"status": "error", "error_type": "UnknownTool", "error_message": f"Unknown tool: {fn_name}"}
 
+                if not is_free and (max_tool_calls - tool_calls_used) <= 10 and "budget_warning" not in resp_obj:
+                    rem_calls = max(0, max_tool_calls - tool_calls_used)
+                    resp_obj["budget_warning"] = (
+                        f"Only {rem_calls} tool call(s) remaining ({tool_calls_used}/{max_tool_calls} used). "
+                        "Finalize your edits and call submit_patch soon."
+                    )
+
                 messages.append(
                     {
                         "role": "tool",

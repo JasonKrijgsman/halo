@@ -732,6 +732,13 @@ def main() -> int:
 
         passes = sum(1 for r in final_rows if r["outcome"] == "pass")
         patches = sum(1 for r in final_rows if (r.get("patch_bytes") or 0) > 0)
+        no_patch = sum(1 for r in final_rows if (r.get("patch_bytes") or 0) == 0)
+        at_20_calls = sum(
+            1
+            for r in final_rows
+            if int(r.get("tool_calls") or 0) >= 20 or r.get("ended_by") == "call_limit" or r.get("outcome") == "call_limit"
+        )
+        mean_calls = round(sum(float(r.get("tool_calls") or 0.0) for r in final_rows) / max(1, len(final_rows)), 3)
         sw_errors = sum(1 for r in final_rows if r["outcome"] == "software_error")
         summary = {
             "finished_utc": utc_now(),
@@ -746,6 +753,9 @@ def main() -> int:
             "passed": passes,
             "pass_rate_pct": round(100.0 * passes / max(1, len(tasks_ordered)), 2),
             "submitted_patches": patches,
+            "runs_without_patch": no_patch,
+            "runs_at_20_tool_calls": at_20_calls,
+            "mean_tool_calls": mean_calls,
             "patch_precision_pct": round(100.0 * passes / max(1, patches), 2) if patches else 0.0,
             "software_errors": sw_errors,
             "elapsed_seconds": round(time.monotonic() - t_start, 1),
