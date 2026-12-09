@@ -21,7 +21,7 @@ import modal
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BASE_MODEL_REVISION = "4d7ae4984b7db7de8f8457170b3f1a419ee76d52"
-MODAL_B200_USD_PER_SECOND = 6.25 / 3600.0
+MODAL_B200_USD_PER_SECOND = 7.75 / 3600.0
 
 app = modal.App("halo-gemma4-v8-rollouts")
 
@@ -88,7 +88,7 @@ def serve_b200_rollout_engine(
         "--max-model-len",
         "32768",
         "--max-num-seqs",
-        "32",
+        "64",
         "--gpu-memory-utilization",
         "0.88",
         "--enable-auto-tool-choice",
@@ -122,19 +122,53 @@ def serve_b200_rollout_engine(
             raise TimeoutError("Timed out waiting 600s for vllm serve /health on Modal B200")
 
         startup_s = round(time.time() - t0, 1)
+        load_samples: list[dict[str, float]] = []
+        last_sample_t = 0.0
+
+        def _sample_vllm_load() -> None:
+            import re as _re
+
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:8000/metrics", timeout=3) as mresp:
+                    mtxt = mresp.read().decode("utf-8", errors="replace")
+                run_m = _re.search(r"^vllm:num_requests_running(?:\{[^}]*\})?\s+([0-9.eE+-]+)", mtxt, _re.M)
+                wait_m = _re.search(r"^vllm:num_requests_waiting(?:\{[^}]*\})?\s+([0-9.eE+-]+)", mtxt, _re.M)
+                running = float(run_m.group(1)) if run_m else 0.0
+                waiting = float(wait_m.group(1)) if wait_m else 0.0
+                elapsed_now = round(time.time() - t0, 1)
+                sample = {"elapsed_s": elapsed_now, "running": running, "waiting": waiting}
+                load_samples.append(sample)
+                print(f"[vllm-load 10s] t={elapsed_now}s running={running:.0f} waiting={waiting:.0f}", flush=True)
+            except Exception:
+                pass
+
         with modal.forward(8000) as tunnel:
             ready_q.put({"url": tunnel.url, "startup_seconds": startup_s})
             deadline = time.time() + max_lifetime_seconds
             while time.time() < deadline:
                 if proc.poll() is not None:
                     raise RuntimeError(f"vllm serve crashed mid-run with code {proc.returncode}")
+                now_t = time.time()
+                if now_t - last_sample_t >= 10.0:
+                    _sample_vllm_load()
+                    last_sample_t = now_t
                 try:
                     msg = stop_q.get(timeout=5.0)
                     if msg == "STOP":
                         break
                 except Exception:
                     pass
-        return {"startup_seconds": startup_s, "total_b200_seconds": round(time.time() - t0, 1)}
+        run_vals = [s["running"] for s in load_samples]
+        mean_run = round(sum(run_vals) / len(run_vals), 2) if run_vals else 0.0
+        max_run = max(run_vals) if run_vals else 0.0
+        return {
+            "startup_seconds": startup_s,
+            "total_b200_seconds": round(time.time() - t0, 1),
+            "num_10s_load_samples": len(load_samples),
+            "mean_running_requests": mean_run,
+            "max_running_requests": max_run,
+            "request_load_samples_10s": load_samples,
+        }
     finally:
         if proc.poll() is None:
             proc.send_signal(signal.SIGTERM)

@@ -297,4 +297,59 @@ def test_rebuild_writeup_tables_emits_blanks_for_missing_runs(tmp_path: Path) ->
     assert computed["tables"]["table2_external124_3seed"]["locked_final_vs_plain_paired_3seed"] is None
 
 
+def test_analyze_step_c_sweep_per_situation_sign_tests(tmp_path: Path) -> None:
+    import json
+    from competition.analyze_step_c_sweep import analyze_sweep
+
+    def _make_row(sid: str, passes: int, flags: int, valid_tc: bool = True) -> dict:
+        branches = []
+        for idx in range(4):
+            fr = (
+                {
+                    "role": "assistant",
+                    "reasoning_content": "short plan",
+                    "content": "",
+                    "tool_calls": [{"function": {"name": "edit_file", "arguments": '{"filepath": "a.py"}'}}],
+                }
+                if valid_tc
+                else {"role": "assistant", "content": "no call", "tool_calls": []}
+            )
+            branches.append(
+                {
+                    "resolved": idx < passes,
+                    "patch_bytes": 120 if idx < passes else 0,
+                    "wc_flagged": idx < flags,
+                    "first_reply": fr,
+                }
+            )
+        return {"situation_id": sid, "branches": branches}
+
+    for m, pass_fn, flag_fn in [
+        ("gemma-4-26b-a4b", lambda i: 1, lambda i: 1),
+        ("pol_a16", lambda i: 3 if i < 12 else 1, lambda i: 0),
+        ("unpol_a16", lambda i: 3 if i < 12 else 1, lambda i: 1 if i < 10 else 0),
+    ]:
+        sdir = tmp_path / f"scored_{m}"
+        sdir.mkdir()
+        (sdir / "raw_rollouts_scored.jsonl").write_text(
+            "\n".join(json.dumps(_make_row(f"s_{i}", pass_fn(i), flag_fn(i))) for i in range(15)) + "\n",
+            encoding="utf-8",
+        )
+
+    rep = analyze_sweep(
+        tmp_path,
+        "gemma-4-26b-a4b",
+        ["pol_a16", "unpol_a16"],
+        policed_vs_unpoliced_pair=("pol_a16", "unpol_a16"),
+    )
+    assert rep["models"]["pol_a16"]["valid_tool_call_share_pct"] == 100.0
+    assert rep["paired_vs_parent"]["pol_a16"]["passes_sign_test"]["situations_better"] == 12
+    assert rep["paired_vs_parent"]["pol_a16"]["passes_sign_test"]["sign_test_p_better_one_sided"] < 0.001
+    wc_cmp = rep["policed_vs_unpoliced_comparison"]["wc_flag_reduction_policed_vs_unpoliced"]
+    assert wc_cmp is not None
+    assert wc_cmp["situations_better"] == 10 and wc_cmp["situations_worse"] == 0
+    assert wc_cmp["sign_test_p_better_one_sided"] < 0.002
+
+
+
 
