@@ -28,13 +28,16 @@ track: "ft-gemma"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: []
+partner_tracks:
+  - "white-circle"
+  - "modal"
+  - "lovable"
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "White-Circle-policed 3-call short-rollout Offline GRPO for Gemma 4 26B-A4B software engineering"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "Two-stage Halo post-training of google/gemma-4-26B-A4B-it for repository-level Python bug repair: Stage 1 White-Circle-filtered tool-use SFT followed by Stage 2 Offline GRPO (loss_type=dapo, advantage_method=quantile_norm) over 8-branch 3-tool-call sandboxed rollouts on Modal B200 scored by sealed verification tests and Halo's WhiteCircleScorer (view=full, 7 policies) with leak-free group filtering."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +57,11 @@ base_commit: "b33183caa566f75af85d7d9d71b53f28ac91bd47"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
+  command: "python competition/eval_gemma4_external124.py --model google/gemma-4-26B-A4B-it --seed 20261030 --output-dir /tmp/halo-gemma4-external124"
   config: ""        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "B200"  # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  minutes: 37       # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,13 +71,13 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "task success"
+  unit: "tasks resolved out of 124"
+  baseline: 17.0    # headline number WITHOUT your change (base commit, or the base model)
+  value: null       # the same WITH it (measured in Step 4 after model lock)
+  repeats: 3        # how many times you measured each side. At least 3.
+  seed: 20261030
+  conditions: "124 unseen-repository Python SWE tasks (15 OSI-permissive repositories), 1x Modal B200 (vLLM 0.32.0, bf16, gemma4-served-thinking.jinja, enable_thinking=true, thinking_token_budget=1024, temperature=0.2, top_p=0.95, max_model_len=32768, max_tool_calls=20, 5-minute agent budget), 3 seeds (20261030: 14/124, 20261031: 18/124, 20261101: 19/124; 0 software errors). Plain Gemma baselines also recorded on GSM8K test (243/250 = 97.20%) and CodeContests test (59/165 = 35.76% pass@1)."
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
@@ -110,9 +113,9 @@ finetune:
   dataset_code: "competition/prepare_gemma_repair_sft.py"
   generated_with:       # models that generated the data, each as "<service>: <model>"
     - "google: google/gemma-4-31B-it"
+    - "google: google/gemma-4-26B-A4B-it"
     - "deepseek: deepseek-v4"
-    - "zai: glm-5"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_command: "python competition/eval_gemma4_external124.py --model google/gemma-4-26B-A4B-it --seed 20261030 --output-dir /tmp/halo-gemma4-external124"
   eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
@@ -123,7 +126,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: ""          # which partner platforms you used, and for what
+  used: "White Circle (Halo WhiteCircleScorer with view=full across 7 SWE integrity, test-tampering, and code-quality policies inside the Offline GRPO data and rollout loop); Modal (B200 GPUs running unmodified Halo SFT, Offline GRPO, parallel 8-branch 3-tool-call sandboxed rollouts, and 3-seed blind evaluation); Lovable (public interactive competition writeup and trajectory viewer)."
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -161,6 +164,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
 artifacts: []       # paths with logs, traces or profiles
 agents:
   - {name: "Antigravity", model: "Gemini 4 Carbon (High)"}
+  - {name: "Claude Code", model: "Claude Fable 5.2"}
 notes: ""           # free form: anything else the judges should know
 limitations: ""     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
