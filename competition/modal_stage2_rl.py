@@ -38,7 +38,7 @@ image = image_container_halo.add_local_dir(REPO_ROOT, remote_path="/workspace", 
 volume = modal.Volume.from_name("halo-gemma4-runs", create_if_missing=True, version=2)
 
 
-def _export_scaled_variants(ckpt_dir: Path, alphas: tuple[int, ...] = (4, 6, 8, 12, 16, 32)) -> dict[str, str]:
+def _export_scaled_variants(ckpt_dir: Path, alphas: tuple[int, ...] = (3, 4, 6, 8, 12, 16, 32)) -> dict[str, str]:
     adapter_cfg_path = ckpt_dir / "adapter_config.json"
     if not adapter_cfg_path.is_file():
         subdirs = sorted(
@@ -74,7 +74,7 @@ def _compose_rank32_variants(
     stage1_dir: Path,
     stage2_ckpt_dir: Path,
     out_root: Path,
-    stage2_alphas: tuple[int, ...] = (4, 6, 8, 12, 16, 32),
+    stage2_alphas: tuple[int, ...] = (3, 4, 6, 8, 12, 16, 32),
 ) -> dict[str, str]:
     """Compose Stage 1 rank-16 LoRA + Stage 2 rank-16 LoRA into an exact rank-32 LoRA on base Gemma 4.
 
@@ -196,6 +196,9 @@ def run_stage2_kto(
     learning_rate: float = 5.0e-6,
     beta: float = 0.1,
     stage1_adapter_path: str = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16/sft-gemma4-26b-a4b-bigrecipe1-r16-served-variants/alpha-8",
+    target_modules: list[str] | None = None,
+    desirable_weight: float = 1.0,
+    undesirable_weight: float = 1.0,
 ) -> dict:
     import os
     import subprocess
@@ -217,15 +220,15 @@ def run_stage2_kto(
         "test_size": 0.05,
         "loss_type": "kto",
         "beta": beta,
-        "desirable_weight": 1.0,
-        "undesirable_weight": 1.0,
+        "desirable_weight": desirable_weight,
+        "undesirable_weight": undesirable_weight,
         "expert_parallel_size": 1,
         "use_peft": True,
         "lora_r": 16,
         "lora_alpha": 32,
         "use_rslora": False,
         "lora_dropout": 0.0,
-        "lora_target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"],
+        "lora_target_modules": target_modules or ["q_proj", "k_proj", "v_proj", "o_proj"],
         "per_device_train_batch_size": 2,
         "per_device_eval_batch_size": 2,
         "gradient_accumulation_steps": 4,
@@ -776,5 +779,44 @@ def main(
             wcmax_a6,
         )
         print(json.dumps(res, indent=2))
+    elif action == "wave4_w3mlp":
+        w3mlp_a5 = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-wcmax-mlp-r16/sft-gemma4-26b-a4b-wcmax-mlp-r16-served-variants/alpha-5"
+        merged_w3mlp_a5 = "/mnt/halo/checkpoints/merged-gemma4-26b-a4b-w3mlp-a5"
+        attn_plus_mlp = ["q_proj", "k_proj", "v_proj", "o_proj", "mlp.gate_proj", "mlp.up_proj", "mlp.down_proj"]
+        sync_grpo_dst = "/mnt/halo/datasets/stage2-grpo/grpo_thoughtsync_policed.jsonl"
+        up_res = None
+        if local_dataset:
+            src_p = Path(local_dataset)
+            assert src_p.is_file(), f"Missing --local-dataset: {src_p}"
+            up_res = write_dataset_to_volume.remote(sync_grpo_dst, src_p.read_bytes())
+            print("Uploaded thought-synced GRPO dataset:", json.dumps(up_res), flush=True)
+        merge_res = merge_stage1_adapter.remote(w3mlp_a5, merged_w3mlp_a5)
+        print("Merged 103/210 w3mlp-a5:", json.dumps(merge_res, indent=2), flush=True)
+
+        kto_h = run_stage2_kto.spawn(
+            "w4_w3mlp_editkto_dw135_lr6e6",
+            merged_w3mlp_a5,
+            "/mnt/halo/datasets/stage2-kto/kto_editonly_policed.jsonl",
+            "/mnt/halo/checkpoints/kto-gemma4-26b-a4b-w3mlp-editonly-dw135-lr6e6-r16",
+            6.0e-6,
+            beta,
+            w3mlp_a5,
+            attn_plus_mlp,
+            1.35,
+            1.0,
+        )
+        grpo_h = run_stage2_offline_grpo.spawn(
+            "w4_w3mlp_thoughtsync_grpo_lr6e6",
+            merged_w3mlp_a5,
+            sync_grpo_dst,
+            "/mnt/halo/checkpoints/grpo-gemma4-26b-a4b-w3mlp-thoughtsync-lr6e6-r16",
+            6.0e-6,
+            0.06,
+            w3mlp_a5,
+            2.0,
+            attn_plus_mlp,
+        )
+        receipts = {"upload": up_res, "merge": merge_res, "editkto": kto_h.get(), "syncgrpo": grpo_h.get()}
+        print(json.dumps(receipts, indent=2), flush=True)
     else:
         raise ValueError(f"Unknown action: {action!r}")

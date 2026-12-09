@@ -38,7 +38,7 @@ image = _base_image.add_local_dir(REPO_ROOT, remote_path="/workspace", copy=Fals
 volume = modal.Volume.from_name("halo-gemma4-runs", create_if_missing=True, version=2)
 
 
-def _export_scaled_variants(ckpt_dir: Path, alphas: tuple[int, ...] = (4, 5, 6, 8, 12, 16, 32)) -> dict[str, str]:
+def _export_scaled_variants(ckpt_dir: Path, alphas: tuple[int, ...] = (4, 5, 6, 8, 10, 12, 16, 32)) -> dict[str, str]:
     """Create ready-to-serve PEFT copies with lora_alpha set to each candidate inference strength."""
     adapter_cfg_path = ckpt_dir / "adapter_config.json"
     if not adapter_cfg_path.is_file():
@@ -85,6 +85,7 @@ def run_stage1_recipe(
     warmup_steps: int,
     eval_steps: int,
     target_modules: list[str] | None = None,
+    lora_r: int = 16,
 ) -> dict:
     import os
     import subprocess
@@ -122,8 +123,8 @@ def run_stage1_recipe(
         "pad_token": "<pad>",
         "expert_parallel_size": 1,
         "use_peft": True,
-        "lora_r": 16,
-        "lora_alpha": 32,
+        "lora_r": lora_r,
+        "lora_alpha": lora_r * 2,
         "use_rslora": False,
         "lora_dropout": 0.0,
         "lora_target_modules": target_modules or ["q_proj", "k_proj", "v_proj", "o_proj"],
@@ -240,6 +241,18 @@ def main(which: str = "both") -> None:
                 8,
                 60,
                 attn_plus_mlp,
+            )
+        )
+    if which in ("wcmax_mlp_r32", "wave4_mlp_r32"):
+        jobs.append(
+            (
+                "w4_wcmax_mlp_r32",
+                "/mnt/halo/datasets/gemma4-26b-a4b-wcmax-sft/preprocessed",
+                "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-wcmax-mlp-r32",
+                8,
+                60,
+                attn_plus_mlp,
+                32,
             )
         )
 
