@@ -27,6 +27,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -338,26 +339,144 @@ def ensure_sandbox_docker_image(image: str = SANDBOX_IMAGE) -> None:
             subprocess.run(["docker", "build", "-t", image, str(tdir)], check=True)
 
 
+def reject_inside_repo(target_dir: Path) -> Path:
+    resolved = target_dir.resolve()
+    try:
+        resolved.relative_to(REPO_ROOT)
+        in_repo = True
+    except ValueError:
+        in_repo = False
+    if in_repo:
+        raise ValueError(
+            f"Refusing to write evaluation cache or outputs inside git repository {REPO_ROOT}: "
+            f"choose a directory outside the repository tree."
+        )
+    return resolved
+
+
+def _safe_extract_archive(archive_path: Path, dest_dir: Path) -> None:
+    """Extract a .tar/.tar.gz/.tgz/.zip archive into dest_dir while blocking path traversal."""
+    dest_resolved = dest_dir.resolve()
+    dest_resolved.mkdir(parents=True, exist_ok=True)
+    lower_name = archive_path.name.lower()
+    if lower_name.endswith(".zip"):
+        with zipfile.ZipFile(archive_path, "r") as zf:
+            for member in zf.infolist():
+                target = (dest_resolved / member.filename).resolve()
+                target.relative_to(dest_resolved)
+            zf.extractall(dest_resolved)
+        return
+    with tarfile.open(archive_path, "r:*") as tf:
+        for member in tf.getmembers():
+            if member.issym() or member.islnk():
+                link_base = (dest_resolved / Path(member.name).parent / member.linkname).resolve()
+                link_base.relative_to(dest_resolved)
+            target = (dest_resolved / member.name).resolve()
+            target.relative_to(dest_resolved)
+        try:
+            tf.extractall(dest_resolved, filter="fully_trusted")
+        except TypeError:
+            tf.extractall(dest_resolved)
+
+
+def resolve_bundle_tasks_path(bundle_dir: Path, tasks_file: str) -> Path | None:
+    """Locate tasks_file inside bundle_dir, accepting canonical tasks.jsonl <-> tasks.unseen-repositories.jsonl alias."""
+    direct = bundle_dir / tasks_file
+    if direct.is_file():
+        return direct
+    aliases = {
+        "tasks.unseen-repositories.jsonl": "tasks.jsonl",
+        "tasks.jsonl": "tasks.unseen-repositories.jsonl",
+    }
+    alt_name = aliases.get(tasks_file)
+    if alt_name and (bundle_dir / alt_name).is_file():
+        return bundle_dir / alt_name
+    return None
+
+
+def normalize_eval_bundle_layout(root_dir: Path, tasks_file: str) -> Path | None:
+    """Normalize unpacked, nested-subdirectory, or archive-packed HF evaluation bundle layouts."""
+    if not root_dir.is_dir():
+        return None
+    with _WHEEL_LOCK:
+        if resolve_bundle_tasks_path(root_dir, tasks_file) is None:
+            for bundle_arc_name in ("bundle.tar.gz", "bundle.tgz", "bundle.tar", "bundle.zip"):
+                bundle_arc = root_dir / bundle_arc_name
+                if bundle_arc.is_file():
+                    _safe_extract_archive(bundle_arc, root_dir)
+                    break
+
+        bundle_root = root_dir
+        if resolve_bundle_tasks_path(bundle_root, tasks_file) is None:
+            subdirs = [d for d in sorted(root_dir.iterdir()) if d.is_dir() and not d.name.startswith(".")]
+            for sub in subdirs:
+                if resolve_bundle_tasks_path(sub, tasks_file) is not None:
+                    bundle_root = sub
+                    break
+
+        found_tasks = resolve_bundle_tasks_path(bundle_root, tasks_file)
+        if found_tasks is None:
+            return None
+
+        if found_tasks.name != tasks_file and not (bundle_root / tasks_file).exists():
+            shutil.copy2(found_tasks, bundle_root / tasks_file)
+
+        if not (bundle_root / "snapshots").is_dir():
+            for snap_arc_name in ("snapshots.tar.gz", "snapshots.tgz", "snapshots.tar", "snapshots.zip"):
+                snap_arc = bundle_root / snap_arc_name
+                if snap_arc.is_file():
+                    _safe_extract_archive(snap_arc, bundle_root)
+                    if not (bundle_root / "snapshots").is_dir():
+                        (bundle_root / "snapshots").mkdir(parents=True, exist_ok=True)
+                    break
+
+        if not (bundle_root / "wheels").is_dir() and not (bundle_root / "wheels_pool").is_dir():
+            for whl_arc_name in ("wheels.tar.gz", "wheels.tgz", "wheels.tar", "wheels.zip"):
+                whl_arc = bundle_root / whl_arc_name
+                if whl_arc.is_file():
+                    _safe_extract_archive(whl_arc, bundle_root)
+                    break
+
+        return bundle_root if (bundle_root / tasks_file).is_file() else None
+
+
 def ensure_public_eval_bundle(
     bundle_dir: Path | None,
     tasks_file: str,
     eval_hf_repo: str = DEFAULT_EVAL_HF_REPO,
+    cache_dir: Path | None = None,
 ) -> Path:
-    """Return local bundle_dir if present, else download public HF dataset `eval_hf_repo` with token=False."""
-    if bundle_dir is not None and (bundle_dir / tasks_file).is_file():
-        return bundle_dir
-    cache_dir = Path(tempfile.gettempdir()) / "halo_external124_eval_bundle" / eval_hf_repo.replace("/", "__")
-    if (cache_dir / tasks_file).is_file():
-        return cache_dir
-    print(f"[{utc_now()}] Downloading public evaluation bundle {eval_hf_repo} (token=False) -> {cache_dir}...", flush=True)
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    """Return local bundle_dir if present, else download public HF dataset `eval_hf_repo` with token=False into cache_dir."""
+    if bundle_dir is not None and bundle_dir.is_dir():
+        normalized_local = normalize_eval_bundle_layout(bundle_dir, tasks_file)
+        if normalized_local is not None:
+            return normalized_local
+
+    if cache_dir is not None:
+        base_cache = reject_inside_repo(cache_dir)
+    else:
+        env_cache = os.environ.get("HALO_EVAL_CACHE_DIR", "").strip()
+        base_cache = reject_inside_repo(Path(env_cache)) if env_cache else (Path(tempfile.gettempdir()) / "halo_external124_eval_bundle")
+
+    if base_cache.is_dir():
+        direct_cached = normalize_eval_bundle_layout(base_cache, tasks_file)
+        if direct_cached is not None:
+            return direct_cached
+
+    repo_cache = base_cache / eval_hf_repo.replace("/", "__")
+    existing_cached = normalize_eval_bundle_layout(repo_cache, tasks_file)
+    if existing_cached is not None:
+        return existing_cached
+
+    print(f"[{utc_now()}] Downloading public evaluation bundle {eval_hf_repo} (token=False) -> {repo_cache}...", flush=True)
+    repo_cache.mkdir(parents=True, exist_ok=True)
     try:
         from huggingface_hub import snapshot_download  # type: ignore  # noqa: PLC0415
 
         snapshot_download(
             repo_id=eval_hf_repo,
             repo_type="dataset",
-            local_dir=str(cache_dir),
+            local_dir=str(repo_cache),
             token=False,
         )
     except ImportError:
@@ -369,7 +488,7 @@ def ensure_public_eval_bundle(
             if entry.get("type") != "file":
                 continue
             rel_path = entry["path"]
-            dest = cache_dir / rel_path
+            dest = repo_cache / rel_path
             if dest.is_file() and dest.stat().st_size == entry.get("size"):
                 continue
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -377,9 +496,11 @@ def ensure_public_eval_bundle(
             dl_req = urllib.request.Request(raw_url, headers={"User-Agent": "HaloStandaloneEval/1.0"})
             with urllib.request.urlopen(dl_req, timeout=300) as dl_resp, dest.open("wb") as out_f:
                 shutil.copyfileobj(dl_resp, out_f)
-    if not (cache_dir / tasks_file).is_file():
-        raise FileNotFoundError(f"Downloaded bundle {cache_dir} is missing {tasks_file}")
-    return cache_dir
+
+    normalized = normalize_eval_bundle_layout(repo_cache, tasks_file)
+    if normalized is None:
+        raise FileNotFoundError(f"Downloaded bundle {repo_cache} is missing {tasks_file}")
+    return normalized
 
 
 # ---------------------------------------------------------------------------
@@ -774,6 +895,66 @@ def _configure_pytest_workspace(docker: DockerSandbox, cid: str, overwrite: bool
     docker.exec(cid, f"python3 -S -c {shlex.quote(script)} {ov}", timeout=30)
 
 
+def resolve_task_snapshot_and_wheels(
+    bundle_dir: Path,
+    tid: str,
+    task_tmp: Path,
+) -> tuple[Path, Path | None]:
+    """Resolve offline snapshot tarball and wheel directory for `tid` across per-task, flat, archived, or manifest layouts."""
+    snapshots_dir = bundle_dir / "snapshots"
+    snapshot_path: Path | None = None
+    for ext in (".tgz", ".tar.gz", ".tar"):
+        cand = snapshots_dir / f"{tid}{ext}"
+        if cand.is_file():
+            snapshot_path = cand
+            break
+    if snapshot_path is None:
+        raise FileNotFoundError(f"Snapshot missing under {snapshots_dir} for task {tid!r}")
+
+    wheels_root = bundle_dir / "wheels"
+    wheels_task_dir = wheels_root / tid
+    if wheels_task_dir.is_dir() and any(p.name.endswith(".whl") for p in wheels_task_dir.iterdir() if p.is_file()):
+        return snapshot_path, wheels_task_dir
+
+    # Per-task packed wheel archive: wheels/<tid>.{tgz,tar.gz,tar,zip}
+    for ext in (".tgz", ".tar.gz", ".tar", ".zip"):
+        arc = wheels_root / f"{tid}{ext}"
+        if arc.is_file():
+            extracted_wheels = task_tmp / "task_wheels"
+            _safe_extract_archive(arc, extracted_wheels)
+            nested = extracted_wheels / tid
+            if nested.is_dir() and any(p.name.endswith(".whl") for p in nested.iterdir() if p.is_file()):
+                return snapshot_path, nested
+            return snapshot_path, extracted_wheels
+
+    # Deduplicated wheel pool with manifest: wheels_manifest.json or wheels/manifest.json
+    for manifest_cand in (bundle_dir / "wheels_manifest.json", wheels_root / "manifest.json"):
+        if manifest_cand.is_file():
+            manifest = json.loads(manifest_cand.read_text(encoding="utf-8"))
+            wheel_list = manifest.get(tid)
+            if isinstance(wheel_list, list) and wheel_list:
+                pool_dir = (bundle_dir / "wheels_pool") if (bundle_dir / "wheels_pool").is_dir() else wheels_root
+                staged_wheels = task_tmp / "task_wheels"
+                staged_wheels.mkdir(parents=True, exist_ok=True)
+                for w_name in wheel_list:
+                    safe_name = Path(str(w_name)).name
+                    src_whl = pool_dir / safe_name
+                    if src_whl.is_file():
+                        dst_whl = staged_wheels / safe_name
+                        if not dst_whl.exists():
+                            try:
+                                os.link(src_whl, dst_whl)
+                            except OSError:
+                                shutil.copy2(src_whl, dst_whl)
+                return snapshot_path, staged_wheels
+
+    # Flat wheel directory: wheels/*.whl
+    if wheels_root.is_dir() and any(p.name.endswith(".whl") for p in wheels_root.iterdir() if p.is_file()):
+        return snapshot_path, wheels_root
+
+    return snapshot_path, None
+
+
 def _prepare_task_container(
     docker: DockerSandbox,
     cid: str,
@@ -785,14 +966,12 @@ def _prepare_task_container(
 ) -> None:
     tid = str(task.get("instance_id") or task.get("task_id") or task["id"])
     repo = str(task.get("repo") or "")
-    snapshot_path = bundle_dir / "snapshots" / f"{tid}.tgz"
-    if not snapshot_path.is_file():
-        raise FileNotFoundError(f"Snapshot missing: {snapshot_path}")
+    snapshot_path, resolved_wheels = resolve_task_snapshot_and_wheels(bundle_dir, tid, task_tmp)
 
     docker.copy_to(cid, snapshot_path, f"/tmp/{snapshot_path.name}")
     ext = docker.exec(
         cid,
-        f"(tar --no-same-owner -I pigz -xf /tmp/{snapshot_path.name} -C /workspace 2>/dev/null || tar --no-same-owner -xzf /tmp/{snapshot_path.name} -C /workspace) && rm -f /tmp/{snapshot_path.name}",
+        f"(tar --no-same-owner -I pigz -xf /tmp/{snapshot_path.name} -C /workspace 2>/dev/null || tar --no-same-owner -xzf /tmp/{snapshot_path.name} -C /workspace || tar --no-same-owner -xf /tmp/{snapshot_path.name} -C /workspace) && rm -f /tmp/{snapshot_path.name}",
         timeout=180,
     )
     if ext.exit_code != 0:
@@ -804,9 +983,6 @@ def _prepare_task_container(
         timeout=30,
     )
 
-    wheels_task = bundle_dir / "wheels" / tid
-    wheels_flat = bundle_dir / "wheels"
-    resolved_wheels = wheels_task if wheels_task.is_dir() else (wheels_flat if wheels_flat.is_dir() else None)
     _inject_wheels_into_container(docker, cid, resolved_wheels, task_tmp)
 
     docker.exec(
@@ -840,8 +1016,8 @@ def _prepare_task_container(
     if qual_prof_path.is_file():
         qprof = json.loads(qual_prof_path.read_text(encoding="utf-8"))
         tenacity_ids = set((qprof.get("evaluation_setup_rules") or {}).get("tenacity_task_ids") or ())
-        if tid in tenacity_ids and wheels_task.is_dir():
-            for whl in wheels_task.glob("pytest_timeout-2.1.0-*.whl"):
+        if tid in tenacity_ids and resolved_wheels and resolved_wheels.is_dir():
+            for whl in resolved_wheels.glob("pytest_timeout-2.1.0-*.whl"):
                 docker.copy_to(cid, whl, f"/tmp/{whl.name}")
                 docker.exec(cid, f"python3 -m pip install --no-index --no-deps --force-reinstall /tmp/{whl.name} && rm -f /tmp/{whl.name}", timeout=60)
 
@@ -1479,20 +1655,29 @@ def run_single_task_standalone(
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--self-test-dev2", action="store_true", help="Verify standalone Container B grading on 2 dev60 tasks (gold -> pass, empty -> fail).")
-    p.add_argument("--bundle-dir", type=Path, default=Path("/root/gemma-agent/analysis/halo-night1-20261206/sources/dev60"))
+    p.add_argument("--self-test-dev2", action="store_true", help="Verify standalone Container B grading on 2 tasks (gold -> pass, empty -> fail).")
+    p.add_argument("--bundle-dir", type=Path, default=None, help="Local task bundle directory (auto-fetched from --eval-hf-repo when omitted).")
+    p.add_argument("--tasks-file", default="tasks.jsonl", help="Tasks JSONL filename inside bundle.")
+    p.add_argument("--eval-hf-repo", default=DEFAULT_EVAL_HF_REPO, help="Public HF dataset repo ID for token-free auto-fetch.")
+    p.add_argument("--cache-dir", type=Path, default=None, help="Cache directory outside repository tree for public HF bundle download.")
     args = p.parse_args()
 
     if args.self_test_dev2:
+        bundle_dir = ensure_public_eval_bundle(
+            args.bundle_dir,
+            args.tasks_file,
+            eval_hf_repo=args.eval_hf_repo,
+            cache_dir=args.cache_dir,
+        )
         ensure_sandbox_docker_image(SANDBOX_IMAGE)
-        lines = [ln for ln in (args.bundle_dir / "tasks.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()][:2]
+        lines = [ln for ln in (bundle_dir / args.tasks_file).read_text(encoding="utf-8").splitlines() if ln.strip()][:2]
         with tempfile.TemporaryDirectory() as tmpdir:
             troot = Path(tmpdir)
             for idx, ln in enumerate(lines):
                 t = json.loads(ln)
                 tid = str(t.get("instance_id") or t.get("task_id") or t["id"])
-                gold_res = verify_patch_standalone(t, args.bundle_dir, t["patch"], troot / f"g_{idx}")
-                empty_res = verify_patch_standalone(t, args.bundle_dir, "", troot / f"e_{idx}")
+                gold_res = verify_patch_standalone(t, bundle_dir, t["patch"], troot / f"g_{idx}")
+                empty_res = verify_patch_standalone(t, bundle_dir, "", troot / f"e_{idx}")
                 print(f"[{tid}] gold={gold_res} | empty={empty_res}", flush=True)
                 if not gold_res["resolved"] or empty_res["resolved"]:
                     print(f"SELF-TEST FAILED on {tid}!", flush=True)

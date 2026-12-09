@@ -34,28 +34,31 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CHAT_TEMPLATE_PATH = REPO_ROOT / "competition" / "configs" / "gemma4-served-thinking.jinja"
+BASE_MODEL_ID = "google/gemma-4-26B-A4B-it"
 BASE_MODEL_REVISION = "4d7ae4984b7db7de8f8457170b3f1a419ee76d52"
-
-DEFAULT_LOCAL_EXTERNAL124_BUNDLE = Path(
-    "/root/gemma-agent/heldout/external125-20261115/test-set-source-qualified-completed-20261116-v3"
-)
-DEFAULT_LOCAL_DEV60_BUNDLE = Path("/root/gemma-agent/analysis/halo-night1-20261206/sources/dev60")
-LOCAL_SWEGEMMA_PYTHON = Path("/root/gemma-agent/venvs/heldout-eval-20261029/bin/python")
-LOCAL_E4B_EVAL = Path("/root/gemma-agent/analysis/halo-night1-20261206/runner/e4b_eval.py")
-LOCAL_E4B_EVAL_LORA = Path("/root/gemma-agent/analysis/halo-night1-20261206/runner/e4b_eval_lora.py")
-LOCAL_BUILD_RUNTIME_LORA = Path("/root/gemma-agent/analysis/halo-night1-20261206/runner/build_runtime_lora.py")
-LOCAL_EXTERNAL_SETUP_DIR = Path(
-    "/root/gemma-agent/analysis/external125-model-runner-integration-20261117/smoke-source/app/tools/heldout"
-)
-LOCAL_BASE_PACKAGE_ZIP = Path(
-    "/root/gemma-agent/analysis/halo-night1-20261206/packages/base-26b/submission.zip"
-)
+DEFAULT_EVAL_HF_REPO = "JasonKrijgsman/halo-gemma4-external124-eval"
 SANDBOX_IMAGE = "swebench-sandbox:gemma-2026-10-03"
+
+
+def _optional_local_agent_paths(agent_root: Path | None = None) -> dict[str, Path]:
+    """Optional legacy local-host paths; unused on clean external judge machines where standalone runner executes."""
+    root = agent_root if agent_root is not None else Path(os.environ.get("HALO_LOCAL_GEMMA_AGENT_ROOT", "/root/gemma-agent"))
+    return {
+        "root": root,
+        "external124_bundle": root / "heldout/external125-20261115/test-set-source-qualified-completed-20261116-v3",
+        "dev60_bundle": root / "analysis/halo-night1-20261206/sources/dev60",
+        "swegemma_python": root / "venvs/heldout-eval-20261029/bin/python",
+        "e4b_eval": root / "analysis/halo-night1-20261206/runner/e4b_eval.py",
+        "build_runtime_lora": root / "analysis/halo-night1-20261206/runner/build_runtime_lora.py",
+        "external_setup_dir": root / "analysis/external125-model-runner-integration-20261117/smoke-source/app/tools/heldout",
+        "base_package_zip": root / "analysis/halo-night1-20261206/packages/base-26b/submission.zip",
+    }
 
 SESSION_TIMEOUT = re.compile(r"session timeout|session time budget exhausted", re.I)
 CALL_LIMIT = re.compile(r"exceeded tool call budget|tool call budget", re.I)
@@ -169,14 +172,16 @@ def classify_outcome(row: dict) -> tuple[str, str, bool]:
     return "software_error", ended, graded
 
 
-def build_package_dir(dest: Path, served_model_name: str) -> Path:
+def build_package_dir(dest: Path, served_model_name: str, local_paths: dict[str, Path] | None = None) -> Path:
     """Create the unpacked swegemma agent package directory declaring served_model_name."""
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True, exist_ok=True)
+    lp = local_paths or _optional_local_agent_paths()
+    base_pkg_zip = lp["base_package_zip"]
 
-    if LOCAL_BASE_PACKAGE_ZIP.is_file():
-        with zipfile.ZipFile(LOCAL_BASE_PACKAGE_ZIP, "r") as zf:
+    if base_pkg_zip.is_file():
+        with zipfile.ZipFile(base_pkg_zip, "r") as zf:
             zf.extractall(dest)
         agent_yaml = (dest / "agent.yaml").read_text(encoding="utf-8")
         lines = [
@@ -221,18 +226,116 @@ def reject_adk_gemma4_alias(served_model_name: str) -> None:
         )
 
 
+def _download_public_hf_model_snapshot(repo_id: str, cache_dir: Path | None) -> Path:
+    """Download a public HuggingFace model/adapter repository using token=False into cache_dir."""
+    base_cache = reject_inside_repo(cache_dir) if cache_dir is not None else (Path(tempfile.gettempdir()) / "halo_external124_eval_bundle")
+    target_dir = base_cache / "models" / repo_id.replace("/", "__")
+    if (target_dir / "adapter_config.json").is_file() or (target_dir / "config.json").is_file():
+        return target_dir
+    target_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        from huggingface_hub import snapshot_download  # type: ignore  # noqa: PLC0415
+
+        snapshot_download(
+            repo_id=repo_id,
+            repo_type="model",
+            local_dir=str(target_dir),
+            token=False,
+        )
+    except ImportError:
+        api_url = f"https://huggingface.co/api/models/{repo_id}/tree/main?recursive=true"
+        req = urllib.request.Request(api_url, headers={"User-Agent": "HaloExternal124Eval/1.0"})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            entries = json.loads(resp.read().decode("utf-8"))
+        for entry in entries:
+            if entry.get("type") != "file":
+                continue
+            rel_path = entry["path"]
+            dest = target_dir / rel_path
+            if dest.is_file() and dest.stat().st_size == entry.get("size"):
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            raw_url = f"https://huggingface.co/{repo_id}/resolve/main/{urllib.parse.quote(rel_path)}"
+            dl_req = urllib.request.Request(raw_url, headers={"User-Agent": "HaloExternal124Eval/1.0"})
+            with urllib.request.urlopen(dl_req, timeout=300) as dl_resp, dest.open("wb") as out_f:
+                shutil.copyfileobj(dl_resp, out_f)
+    return target_dir
+
+
+def resolve_model_and_adapter(
+    model: str,
+    adapter: str | None,
+    cache_dir: Path | None = None,
+) -> tuple[str, str | None]:
+    """Resolve `(base_model, adapter_dir_or_none)` with token=False support when `--model` or `--adapter` is a PEFT repo."""
+    if adapter:
+        adapter_path = Path(adapter)
+        if adapter_path.is_dir():
+            return model, str(adapter_path.resolve())
+        if "/" in adapter and not adapter_path.exists():
+            dl_dir = _download_public_hf_model_snapshot(adapter, cache_dir)
+            return model, str(dl_dir)
+        return model, adapter
+
+    model_path = Path(model)
+    if model_path.is_dir():
+        if (model_path / "adapter_config.json").is_file() and not (model_path / "config.json").is_file():
+            acfg = json.loads((model_path / "adapter_config.json").read_text(encoding="utf-8"))
+            base_id = str(acfg.get("base_model_name_or_path") or BASE_MODEL_ID)
+            return base_id, str(model_path.resolve())
+        return str(model_path.resolve()), None
+
+    if model != BASE_MODEL_ID and "/" in model:
+        # Check anonymously (token=False) if the Hub model ID is a PEFT LoRA adapter repo
+        is_peft_repo = False
+        try:
+            from huggingface_hub import hf_hub_download  # type: ignore  # noqa: PLC0415
+
+            base_cache = reject_inside_repo(cache_dir) if cache_dir is not None else (Path(tempfile.gettempdir()) / "halo_external124_eval_bundle")
+            probe_dir = base_cache / "models" / model.replace("/", "__")
+            probe_dir.mkdir(parents=True, exist_ok=True)
+            hf_hub_download(
+                repo_id=model,
+                filename="adapter_config.json",
+                repo_type="model",
+                local_dir=str(probe_dir),
+                token=False,
+            )
+            is_peft_repo = (probe_dir / "adapter_config.json").is_file()
+        except ImportError:
+            probe_url = f"https://huggingface.co/{model}/resolve/main/adapter_config.json"
+            try:
+                req = urllib.request.Request(probe_url, headers={"User-Agent": "HaloExternal124Eval/1.0"})
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    is_peft_repo = resp.status == 200
+            except Exception:
+                is_peft_repo = False
+        except Exception:
+            is_peft_repo = False
+
+        if is_peft_repo:
+            dl_dir = _download_public_hf_model_snapshot(model, cache_dir)
+            acfg = json.loads((dl_dir / "adapter_config.json").read_text(encoding="utf-8"))
+            base_id = str(acfg.get("base_model_name_or_path") or BASE_MODEL_ID)
+            return base_id, str(dl_dir)
+
+    return model, None
+
+
 def start_local_vllm(
     model: str,
     adapter: str | None,
     port: int,
     log_path: Path,
+    cache_dir: Path | None = None,
 ) -> tuple[subprocess.Popen, str]:
     """Start a local vLLM server for single-node judge execution when --base-url is omitted."""
-    served_name = "candidate" if adapter else "gemma-4-26b-a4b"
+    resolved_model, resolved_adapter = resolve_model_and_adapter(model, adapter, cache_dir=cache_dir)
+    served_name = "candidate" if resolved_adapter else "gemma-4-26b-a4b"
     cmd = [
         "vllm",
         "serve",
-        model,
+        resolved_model,
         "--served-model-name",
         "gemma-4-26b-a4b",
         "--host",
@@ -260,15 +363,18 @@ def start_local_vllm(
         "--chat-template",
         str(CHAT_TEMPLATE_PATH),
     ]
-    if model == "google/gemma-4-26B-A4B-it":
+    if resolved_model == BASE_MODEL_ID:
         cmd.extend(["--revision", BASE_MODEL_REVISION])
-    if adapter:
-        cmd.extend(["--enable-lora", "--max-lora-rank", "32", "--lora-modules", f"candidate={adapter}"])
+    if resolved_adapter:
+        cmd.extend(["--enable-lora", "--max-lora-rank", "32", "--lora-modules", f"candidate={resolved_adapter}"])
 
     env = dict(os.environ)
     env["HF_HUB_DISABLE_TELEMETRY"] = "1"
     env["VLLM_SERVER_DEV_MODE"] = "0"
     env["VLLM_ENFORCE_STRICT_TOOL_CALLING"] = "0"
+    if cache_dir is not None:
+        safe_cache = reject_inside_repo(cache_dir)
+        env.setdefault("HF_HOME", str(safe_cache / "hf_home"))
 
     log_handle = log_path.open("w", encoding="utf-8")
     proc = subprocess.Popen(cmd, stdout=log_handle, stderr=subprocess.STDOUT, env=env, start_new_session=True)
@@ -312,27 +418,35 @@ def remove_task_containers(results_dir: Path) -> list[str]:
     return removed
 
 
-def ensure_runtime_json_for_model(served_model_name: str) -> str | None:
+def ensure_runtime_json_for_model(served_model_name: str, local_paths: dict[str, Path] | None = None) -> str | None:
     """Return None if runner/bundle already allows served_model_name, else build an isolated runner/runtimes/<tag>."""
-    readiness_path = LOCAL_E4B_EVAL.parent / "bundle" / "readiness.json"
+    lp = local_paths or _optional_local_agent_paths()
+    e4b_eval = lp["e4b_eval"]
+    build_rt = lp["build_runtime_lora"]
+    readiness_path = e4b_eval.parent / "bundle" / "readiness.json"
     if readiness_path.is_file():
         readiness = json.loads(readiness_path.read_text(encoding="utf-8"))
         for prof in readiness.get("profiles", []):
             if prof.get("default") and served_model_name in prof.get("model_names", []):
                 return None
     safe_tag = re.sub(r"[^a-zA-Z0-9_-]+", "-", served_model_name).strip("-") or "custom"
-    rt_json = LOCAL_E4B_EVAL.parent / "runtimes" / safe_tag / "runtime" / "runtime.json"
+    rt_json = e4b_eval.parent / "runtimes" / safe_tag / "runtime" / "runtime.json"
     if not rt_json.is_file():
         subprocess.run(
-            ["python3", str(LOCAL_BUILD_RUNTIME_LORA), safe_tag, served_model_name, f"adapter:{served_model_name}"],
-            cwd=str(LOCAL_E4B_EVAL.parent),
+            ["python3", str(build_rt), safe_tag, served_model_name, f"adapter:{served_model_name}"],
+            cwd=str(e4b_eval.parent),
             check=True,
         )
     return str(rt_json)
 
 
-def write_external_worker_driver(driver_path: Path, use_lora_runtime: bool = False) -> None:
+def write_external_worker_driver(
+    driver_path: Path,
+    use_lora_runtime: bool = False,
+    local_paths: dict[str, Path] | None = None,
+) -> None:
     """Write the per-task worker wrapper activating e4b_eval(+_lora) + external_setup when running external124."""
+    lp = local_paths or _optional_local_agent_paths()
     eval_mod = "e4b_eval_lora" if use_lora_runtime else "e4b_eval"
     code = f"""#!/usr/bin/env python3
 import json
@@ -340,8 +454,8 @@ import runpy
 import sys
 from pathlib import Path
 
-sys.path.insert(0, {str(LOCAL_E4B_EVAL.parent)!r})
-sys.path.insert(0, {str(LOCAL_EXTERNAL_SETUP_DIR)!r})
+sys.path.insert(0, {str(lp["e4b_eval"].parent)!r})
+sys.path.insert(0, {str(lp["external_setup_dir"])!r})
 
 REASON = "Halo Competition blind external124 evaluation against vLLM B200 server"
 
@@ -406,6 +520,7 @@ def run_single_task_swegemma(
     use_external_setup: bool,
     package_dir: Path,
     driver_path: Path,
+    swegemma_python: Path,
     runtime_json: str | None,
     output_dir: Path,
     native_stage_root: Path,
@@ -437,7 +552,7 @@ def run_single_task_swegemma(
         (stage / "wheels").symlink_to(wheels_flat, target_is_directory=True)
 
     cmd = [
-        str(LOCAL_SWEGEMMA_PYTHON),
+        str(swegemma_python),
         "-S",
         "-B",
         str(driver_path),
@@ -565,7 +680,61 @@ def run_single_task_swegemma(
     return row
 
 
-def parse_args() -> argparse.Namespace:
+def resolve_eval_bundle_and_runner(
+    *,
+    bundle_dir: Path | None,
+    tasks_file: str,
+    smoke_dev2: bool,
+    eval_hf_repo: str,
+    cache_dir: Path | None,
+    force_standalone: bool,
+    local_agent_root: Path | None = None,
+) -> tuple[Path, Path, bool, bool, dict[str, Path]]:
+    """Resolve `(bundle_dir, tasks_jsonl, use_standalone, use_external_setup, local_paths)` without requiring /root/gemma-agent."""
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from competition.standalone_swe_runner import (  # noqa: PLC0415
+        ensure_public_eval_bundle,
+        normalize_eval_bundle_layout,
+    )
+
+    local_paths = _optional_local_agent_paths(local_agent_root)
+    target_tasks_name = "tasks.jsonl" if smoke_dev2 else tasks_file
+
+    resolved_bundle: Path | None = None
+    if bundle_dir is not None and bundle_dir.is_dir():
+        resolved_bundle = normalize_eval_bundle_layout(bundle_dir, target_tasks_name)
+
+    if resolved_bundle is None and not force_standalone:
+        cand_local = local_paths["dev60_bundle"] if smoke_dev2 else local_paths["external124_bundle"]
+        if cand_local.is_dir() and (cand_local / target_tasks_name).is_file():
+            resolved_bundle = cand_local
+
+    fetched_from_public_hf = False
+    if resolved_bundle is None:
+        resolved_bundle = ensure_public_eval_bundle(
+            bundle_dir,
+            target_tasks_name,
+            eval_hf_repo=eval_hf_repo,
+            cache_dir=cache_dir,
+        )
+        fetched_from_public_hf = True
+
+    tasks_jsonl = resolved_bundle / target_tasks_name
+    if not tasks_jsonl.is_file():
+        raise FileNotFoundError(f"Benchmark tasks JSONL not found: {tasks_jsonl}")
+
+    use_external_setup = (not smoke_dev2) and (resolved_bundle / "setup-profile.json").is_file()
+    local_runner_ready = (
+        local_paths["swegemma_python"].is_file()
+        and local_paths["e4b_eval"].is_file()
+        and (not use_external_setup or local_paths["external_setup_dir"].is_dir())
+    )
+    use_standalone = bool(force_standalone or fetched_from_public_hf or not local_runner_ready)
+    return resolved_bundle, tasks_jsonl, use_standalone, use_external_setup, local_paths
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--model", required=True, help="HF Hub model ID or served vLLM model name.")
     p.add_argument("--adapter", default=None, help="Optional PEFT LoRA adapter path or HF Hub ID.")
@@ -575,17 +744,23 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--port", type=int, default=8000, help="Local vLLM port when --base-url is omitted.")
     p.add_argument("--workers", type=int, default=8, help="Concurrent task evaluation workers.")
     p.add_argument("--real-minutes", type=float, default=15.0, help="Hard per-task wall-clock session cap.")
-    p.add_argument("--bundle-dir", type=Path, default=None, help="Task bundle directory.")
+    p.add_argument("--bundle-dir", type=Path, default=None, help="Task bundle directory (auto-fetched when omitted).")
+    p.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=None,
+        help="Cache directory outside repository tree for token-free HuggingFace bundle/adapter downloads.",
+    )
     p.add_argument(
         "--tasks-file",
         default="tasks.unseen-repositories.jsonl",
         help="JSONL filename inside --bundle-dir (default: 124 unseen-repository tasks).",
     )
     p.add_argument("--limit", type=int, default=None, help="Optional cap on task count for non-blind smoke checks.")
-    p.add_argument("--smoke-dev2", action="store_true", help="Run 2 dev60 tasks instead of external124 to verify pipeline.")
+    p.add_argument("--smoke-dev2", action="store_true", help="Run 2 smoke tasks instead of full external124 to verify pipeline.")
     p.add_argument(
         "--eval-hf-repo",
-        default=os.environ.get("HALO_EVAL_HF_REPO", "JasonKrijgsman/halo-gemma4-external124-eval"),
+        default=os.environ.get("HALO_EVAL_HF_REPO", DEFAULT_EVAL_HF_REPO),
         help="Public Hugging Face dataset ID auto-fetched (token=False) when local bundle is absent on judge hosts.",
     )
     p.add_argument(
@@ -593,39 +768,24 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Force the zero-dependency pure-Python + Docker standalone runner even when local swegemma is present.",
     )
-    return p.parse_args()
+    return p.parse_args(argv)
 
 
-def main() -> int:
-    args = parse_args()
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
     output_dir = reject_inside_repo(args.output_dir)
+    if args.cache_dir is not None:
+        reject_inside_repo(args.cache_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    use_standalone = bool(args.force_standalone or not LOCAL_SWEGEMMA_PYTHON.is_file())
 
-    if args.smoke_dev2:
-        bundle_dir = args.bundle_dir or DEFAULT_LOCAL_DEV60_BUNDLE
-        target_tasks_name = "tasks.jsonl"
-        tasks_jsonl = bundle_dir / target_tasks_name
-        use_external_setup = False
-    else:
-        bundle_dir = args.bundle_dir or DEFAULT_LOCAL_EXTERNAL124_BUNDLE
-        target_tasks_name = args.tasks_file
-        tasks_jsonl = bundle_dir / target_tasks_name
-        use_external_setup = False
-
-    if not tasks_jsonl.is_file():
-        if str(REPO_ROOT) not in sys.path:
-            sys.path.insert(0, str(REPO_ROOT))
-        from competition.standalone_swe_runner import ensure_public_eval_bundle  # noqa: PLC0415
-
-        bundle_dir = ensure_public_eval_bundle(args.bundle_dir, target_tasks_name, args.eval_hf_repo)
-        tasks_jsonl = bundle_dir / target_tasks_name
-
-    if not args.smoke_dev2:
-        use_external_setup = (bundle_dir / "setup-profile.json").is_file()
-
-    if not tasks_jsonl.is_file():
-        raise FileNotFoundError(f"Benchmark tasks JSONL not found: {tasks_jsonl}")
+    bundle_dir, tasks_jsonl, use_standalone, use_external_setup, local_paths = resolve_eval_bundle_and_runner(
+        bundle_dir=args.bundle_dir,
+        tasks_file=args.tasks_file,
+        smoke_dev2=args.smoke_dev2,
+        eval_hf_repo=args.eval_hf_repo,
+        cache_dir=args.cache_dir,
+        force_standalone=args.force_standalone,
+    )
 
     raw_lines = [ln for ln in tasks_jsonl.read_text(encoding="utf-8").splitlines() if ln.strip()]
     if args.smoke_dev2:
@@ -640,7 +800,7 @@ def main() -> int:
         tasks_ordered.append((tid, ln))
 
     vllm_proc: subprocess.Popen | None = None
-    native_stage_root = Path(f"/tmp/halo_gemma4_stage_{os.getpid()}")
+    native_stage_root = Path(tempfile.gettempdir()) / f"halo_gemma4_stage_{os.getpid()}"
     native_stage_root.mkdir(parents=True, exist_ok=True)
     try:
         if args.base_url:
@@ -648,7 +808,11 @@ def main() -> int:
             served_name = args.model
         else:
             vllm_proc, served_name = start_local_vllm(
-                args.model, args.adapter, args.port, output_dir / "vllm_server.log"
+                args.model,
+                args.adapter,
+                args.port,
+                output_dir / "vllm_server.log",
+                cache_dir=args.cache_dir,
             )
             base_url = f"http://127.0.0.1:{args.port}/v1"
 
@@ -658,10 +822,10 @@ def main() -> int:
         package_dir = native_stage_root / "_package"
         driver_path = native_stage_root / "_worker_driver.py"
         if not use_standalone:
-            runtime_json = ensure_runtime_json_for_model(served_name)
-            package_dir = build_package_dir(package_dir, served_name)
+            runtime_json = ensure_runtime_json_for_model(served_name, local_paths=local_paths)
+            package_dir = build_package_dir(package_dir, served_name, local_paths=local_paths)
             shutil.copytree(package_dir, output_dir / "package", dirs_exist_ok=True)
-            write_external_worker_driver(driver_path, use_lora_runtime=bool(runtime_json))
+            write_external_worker_driver(driver_path, use_lora_runtime=bool(runtime_json), local_paths=local_paths)
         else:
             if str(REPO_ROOT) not in sys.path:
                 sys.path.insert(0, str(REPO_ROOT))
@@ -704,6 +868,7 @@ def main() -> int:
                         use_external_setup=use_external_setup,
                         package_dir=package_dir,
                         driver_path=driver_path,
+                        swegemma_python=local_paths["swegemma_python"],
                         runtime_json=runtime_json,
                         output_dir=output_dir,
                         native_stage_root=native_stage_root,
