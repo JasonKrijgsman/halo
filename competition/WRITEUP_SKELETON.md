@@ -48,7 +48,7 @@
 
 ### 3.1 Experiment 1 — `Policed` vs `Unpoliced` RL from Identical Branches (`White Circle` Track)
 - **Single changed variable:** Both `OfflineGRPO` models (`loss_type: dapo`, `advantage_method: quantile_norm`, `use_chunked_grpo_logprobs: true`, rank-16 attention LoRA, `lr = 5e-6`, `kl_beta = [___]`, unmodified `scripts/training/grpo/offline.py`) train from the **exact same parent (`wcmax-a6`), raw situations, and sampled branches** — differing *only* in `Policed` vs `Unpoliced` rewards.
-- **Pilot held-out check (`396` paired unseen-repo branches, `kl_beta = 0.05`, strength `8`):** Passes moved from `164 / 396` (`41.41%`) on parent `wcmax-a6` to **`168 / 396` (`42.42%`)** while White Circle flags fell from **`43 / 396` (`10.86%`)** to **`35 / 396` (`8.84%`, `-18.6%` relative)** and flagged test-passing replies fell from `18 / 164` (`10.98%`) to **`14 / 168` (`8.33%`, `-24.1%` relative)**.
+- **Pilot held-out check (`396` paired unseen-repo branches, `kl_beta = 0.05`, strength `8`):** The initial 67-group pilot (`lr = 5e-6`, served at `alpha = 8`) moved weights by ~1/100th of Stage 1 and left both pass rate (`168 / 396` vs `164 / 396`) and per-situation White Circle flags (`16` fewer vs `11` more, sign-test `p = 0.44`) within noise, motivating the properly scaled `lr = 3e-5` controlled pair below.
 - **Full Step 3 held-out comparison (`>= 4,000` paired branches on `edit_heldout_500.jsonl`, `Table 1`):**
   - `Unpoliced` RL: pass rate **`[___]%`** (`[___] / [___]`), White Circle flag share **`[___]%`** (`[___] / [___]`), flagged passes **`[___]`**.
   - `Policed` RL: pass rate **`[___]%`** (`[___] / [___]`), White Circle flag share **`[___]%`** (`[___] / [___]`), flagged passes **`[___]`** (paired `p = [___]`).

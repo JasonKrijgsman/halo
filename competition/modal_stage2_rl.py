@@ -336,6 +336,7 @@ def run_stage2_offline_grpo(
     target_modules: list[str] | None = None,
     max_prompt_length: int = 30464,
     max_completion_length: int = 4096,
+    warmup_steps: int = 3,
 ) -> dict:
     import os
     import subprocess
@@ -378,7 +379,7 @@ def run_stage2_offline_grpo(
         "learning_rate": learning_rate,
         "weight_decay": 0.01,
         "lr_scheduler_type": "cosine",
-        "warmup_steps": 3,
+        "warmup_steps": warmup_steps,
         "max_prompt_length": max_prompt_length,
         "max_completion_length": max_completion_length,
         "save_strategy": "epoch",
@@ -548,6 +549,7 @@ def main(
     beta: float = 0.1,
     kl_beta: float = 0.05,
     num_train_epochs: float = 1.0,
+    warmup_steps: int = 3,
     run_name: str = "v8_grpo",
     base_model_path: str = "/mnt/halo/checkpoints/merged-gemma4-26b-a4b-wcmax-a6",
     stage1_adapter_path: str = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-wcmax-r16/sft-gemma4-26b-a4b-wcmax-r16-served-variants/alpha-6",
@@ -647,6 +649,7 @@ def main(
             kl_beta,
             stage1_adapter_path,
             num_train_epochs,
+            warmup_steps=warmup_steps,
         )
         h_unpol = run_stage2_offline_grpo.spawn(
             f"{run_name}_unpoliced",
@@ -657,6 +660,7 @@ def main(
             kl_beta,
             stage1_adapter_path,
             num_train_epochs,
+            warmup_steps=warmup_steps,
         )
         receipts = {"upload_policed": up_pol, "upload_unpoliced": up_unpol, "policed": h_pol.get(), "unpoliced": h_unpol.get()}
         if local_out_dir:
