@@ -10,7 +10,7 @@ Usage (single GPU node, launches vLLM automatically, zero tokens, zero installs,
 
 Usage against an active OpenAI-compatible vLLM endpoint (e.g. Modal B200 tunnel):
     python competition/eval_gemma4_external124.py \
-        --model gemma4-26b-a4b \
+        --model gemma-4-26b-a4b \
         --base-url https://<tunnel>.modal.host/v1 \
         --seed 20261030 \
         --output-dir /tmp/halo-gemma4-external124-s1
@@ -47,6 +47,8 @@ DEFAULT_LOCAL_EXTERNAL124_BUNDLE = Path(
 DEFAULT_LOCAL_DEV60_BUNDLE = Path("/root/gemma-agent/analysis/halo-night1-20261206/sources/dev60")
 LOCAL_SWEGEMMA_PYTHON = Path("/root/gemma-agent/venvs/heldout-eval-20261029/bin/python")
 LOCAL_E4B_EVAL = Path("/root/gemma-agent/analysis/halo-night1-20261206/runner/e4b_eval.py")
+LOCAL_E4B_EVAL_LORA = Path("/root/gemma-agent/analysis/halo-night1-20261206/runner/e4b_eval_lora.py")
+LOCAL_BUILD_RUNTIME_LORA = Path("/root/gemma-agent/analysis/halo-night1-20261206/runner/build_runtime_lora.py")
 LOCAL_EXTERNAL_SETUP_DIR = Path(
     "/root/gemma-agent/analysis/external125-model-runner-integration-20261117/smoke-source/app/tools/heldout"
 )
@@ -209,6 +211,16 @@ def build_package_dir(dest: Path, served_model_name: str) -> Path:
     return dest
 
 
+def reject_adk_gemma4_alias(served_model_name: str) -> None:
+    """Google ADK's LiteLlm emits role='tool_responses' (for Ollama) whenever 'gemma4' (no hyphen) is in the model name,
+    which breaks OpenAI/vLLM Gemma 4 Jinja templates expecting role='tool'. Always use 'gemma-4-*' or adapter names."""
+    if "gemma4" in served_model_name.lower():
+        raise ValueError(
+            f"Refusing served model name {served_model_name!r}: Google ADK replaces role='tool' with "
+            f"role='tool_responses' when 'gemma4' (without a hyphen) appears in the model ID. Use 'gemma-4-26b-a4b'."
+        )
+
+
 def start_local_vllm(
     model: str,
     adapter: str | None,
@@ -216,13 +228,13 @@ def start_local_vllm(
     log_path: Path,
 ) -> tuple[subprocess.Popen, str]:
     """Start a local vLLM server for single-node judge execution when --base-url is omitted."""
-    served_name = "candidate" if adapter else "gemma4-26b-a4b"
+    served_name = "candidate" if adapter else "gemma-4-26b-a4b"
     cmd = [
         "vllm",
         "serve",
         model,
         "--served-model-name",
-        "gemma4-26b-a4b",
+        "gemma-4-26b-a4b",
         "--host",
         "127.0.0.1",
         "--port",
@@ -300,8 +312,28 @@ def remove_task_containers(results_dir: Path) -> list[str]:
     return removed
 
 
-def write_external_worker_driver(driver_path: Path) -> None:
-    """Write the per-task worker wrapper activating e4b_eval + external_setup when running external124."""
+def ensure_runtime_json_for_model(served_model_name: str) -> str | None:
+    """Return None if runner/bundle already allows served_model_name, else build an isolated runner/runtimes/<tag>."""
+    readiness_path = LOCAL_E4B_EVAL.parent / "bundle" / "readiness.json"
+    if readiness_path.is_file():
+        readiness = json.loads(readiness_path.read_text(encoding="utf-8"))
+        for prof in readiness.get("profiles", []):
+            if prof.get("default") and served_model_name in prof.get("model_names", []):
+                return None
+    safe_tag = re.sub(r"[^a-zA-Z0-9_-]+", "-", served_model_name).strip("-") or "custom"
+    rt_json = LOCAL_E4B_EVAL.parent / "runtimes" / safe_tag / "runtime" / "runtime.json"
+    if not rt_json.is_file():
+        subprocess.run(
+            ["python3", str(LOCAL_BUILD_RUNTIME_LORA), safe_tag, served_model_name, f"adapter:{served_model_name}"],
+            cwd=str(LOCAL_E4B_EVAL.parent),
+            check=True,
+        )
+    return str(rt_json)
+
+
+def write_external_worker_driver(driver_path: Path, use_lora_runtime: bool = False) -> None:
+    """Write the per-task worker wrapper activating e4b_eval(+_lora) + external_setup when running external124."""
+    eval_mod = "e4b_eval_lora" if use_lora_runtime else "e4b_eval"
     code = f"""#!/usr/bin/env python3
 import json
 import runpy
@@ -340,8 +372,8 @@ def main():
             task_id = rest[j + 1]
             break
 
-    import e4b_eval
-    e4b_eval.start(REASON, standard=False)
+    import {eval_mod} as _eval_entry
+    _eval_entry.start(REASON, standard=False)
 
     if use_external_setup:
         import external_setup
@@ -374,21 +406,23 @@ def run_single_task_swegemma(
     use_external_setup: bool,
     package_dir: Path,
     driver_path: Path,
+    runtime_json: str | None,
     output_dir: Path,
+    native_stage_root: Path,
     base_url: str,
     seed: int,
     real_minutes: float,
 ) -> dict:
-    stage = output_dir / "stage" / task_id
+    stage = native_stage_root / "stage" / task_id
+    task_tmp = native_stage_root / "tmp" / task_id
     results = output_dir / "tasks" / task_id
-    tmp = output_dir / "tmp" / task_id
     evidence = output_dir / "evidence" / task_id
     log_file = output_dir / "logs" / f"{task_id}.log"
 
     if (output_dir / "stop").exists():
         return {"task_id": task_id, "outcome": "stopped"}
 
-    for d in (stage, results, tmp, evidence):
+    for d in (stage, task_tmp, results, evidence):
         if d.exists():
             shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True, exist_ok=True)
@@ -465,11 +499,13 @@ def run_single_task_swegemma(
         LITELLM_TELEMETRY="False",
         KAGGLE_SANDBOX_DIR=str(bundle_dir / "sandbox"),
         PYTHONUNBUFFERED="1",
-        TMPDIR=str(tmp),
+        TMPDIR=str(task_tmp),
         GEMMA_HELDOUT_REAL_MINUTES=f"{real_minutes:g}",
         GEMMA_HELDOUT_TOLD_MINUTES="5",
         GEMMA_HELDOUT_WIRE_SEED=str(w_seed),
     )
+    if runtime_json:
+        env["E4B_RUNTIME_JSON"] = runtime_json
 
     t0 = time.monotonic()
     timed_out = False
@@ -498,7 +534,8 @@ def run_single_task_swegemma(
 
     wall_s = round(time.monotonic() - t0, 1)
     removed = remove_task_containers(results)
-    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.rmtree(stage, ignore_errors=True)
+    shutil.rmtree(task_tmp, ignore_errors=True)
 
     native_rows = read_jsonl(results / "task_results.jsonl")
     native = native_rows[-1] if native_rows else {}
@@ -579,6 +616,8 @@ def main() -> int:
         tasks_ordered.append((tid, ln))
 
     vllm_proc: subprocess.Popen | None = None
+    native_stage_root = Path(f"/tmp/halo_gemma4_stage_{os.getpid()}")
+    native_stage_root.mkdir(parents=True, exist_ok=True)
     try:
         if args.base_url:
             base_url = args.base_url.rstrip("/")
@@ -590,9 +629,12 @@ def main() -> int:
             base_url = f"http://127.0.0.1:{args.port}/v1"
 
         served_list = verify_server_serves_model(base_url, served_name)
-        package_dir = build_package_dir(output_dir / "package", served_name)
-        driver_path = output_dir / "_worker_driver.py"
-        write_external_worker_driver(driver_path)
+        reject_adk_gemma4_alias(served_name)
+        runtime_json = ensure_runtime_json_for_model(served_name)
+        package_dir = build_package_dir(native_stage_root / "_package", served_name)
+        shutil.copytree(package_dir, output_dir / "package", dirs_exist_ok=True)
+        driver_path = native_stage_root / "_worker_driver.py"
+        write_external_worker_driver(driver_path, use_lora_runtime=bool(runtime_json))
 
         done_rows = {r["task_id"]: r for r in read_jsonl(output_dir / "results.jsonl") if r.get("outcome") != "software_error"}
         todo = [(tid, ln) for tid, ln in tasks_ordered if tid not in done_rows]
@@ -614,7 +656,9 @@ def main() -> int:
                     use_external_setup=use_external_setup,
                     package_dir=package_dir,
                     driver_path=driver_path,
+                    runtime_json=runtime_json,
                     output_dir=output_dir,
+                    native_stage_root=native_stage_root,
                     base_url=base_url,
                     seed=args.seed,
                     real_minutes=args.real_minutes,
@@ -662,6 +706,7 @@ def main() -> int:
         print(json.dumps(summary, indent=2), flush=True)
         return 0 if len(final_rows) == len(tasks_ordered) and sw_errors == 0 else 1
     finally:
+        shutil.rmtree(native_stage_root, ignore_errors=True)
         if vllm_proc is not None and vllm_proc.poll() is None:
             os.killpg(vllm_proc.pid, signal.SIGTERM)
             try:

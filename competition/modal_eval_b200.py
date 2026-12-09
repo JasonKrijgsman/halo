@@ -69,7 +69,7 @@ def serve_b200_tunnel(
         "serve",
         model_path,
         "--served-model-name",
-        "gemma4-26b-a4b",
+        "gemma-4-26b-a4b",
         "--host",
         "0.0.0.0",
         "--port",
@@ -141,7 +141,7 @@ def serve_b200_tunnel(
 
 @app.local_entrypoint()
 def main(
-    served_model: str = "gemma4-26b-a4b",
+    served_model: str = "gemma-4-26b-a4b",
     model_path: str = "google/gemma-4-26B-A4B-it",
     adapter_spec: str = "",
     seeds: str = "20261030,20261031,20261101",
