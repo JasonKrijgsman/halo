@@ -583,6 +583,16 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument("--limit", type=int, default=None, help="Optional cap on task count for non-blind smoke checks.")
     p.add_argument("--smoke-dev2", action="store_true", help="Run 2 dev60 tasks instead of external124 to verify pipeline.")
+    p.add_argument(
+        "--eval-hf-repo",
+        default=os.environ.get("HALO_EVAL_HF_REPO", "JasonKrijgsman/halo-gemma4-external124-eval"),
+        help="Public Hugging Face dataset ID auto-fetched (token=False) when local bundle is absent on judge hosts.",
+    )
+    p.add_argument(
+        "--force-standalone",
+        action="store_true",
+        help="Force the zero-dependency pure-Python + Docker standalone runner even when local swegemma is present.",
+    )
     return p.parse_args()
 
 
@@ -590,14 +600,28 @@ def main() -> int:
     args = parse_args()
     output_dir = reject_inside_repo(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    use_standalone = bool(args.force_standalone or not LOCAL_SWEGEMMA_PYTHON.is_file())
 
     if args.smoke_dev2:
         bundle_dir = args.bundle_dir or DEFAULT_LOCAL_DEV60_BUNDLE
-        tasks_jsonl = bundle_dir / "tasks.jsonl"
+        target_tasks_name = "tasks.jsonl"
+        tasks_jsonl = bundle_dir / target_tasks_name
         use_external_setup = False
     else:
         bundle_dir = args.bundle_dir or DEFAULT_LOCAL_EXTERNAL124_BUNDLE
-        tasks_jsonl = bundle_dir / args.tasks_file
+        target_tasks_name = args.tasks_file
+        tasks_jsonl = bundle_dir / target_tasks_name
+        use_external_setup = False
+
+    if not tasks_jsonl.is_file():
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        from competition.standalone_swe_runner import ensure_public_eval_bundle  # noqa: PLC0415
+
+        bundle_dir = ensure_public_eval_bundle(args.bundle_dir, target_tasks_name, args.eval_hf_repo)
+        tasks_jsonl = bundle_dir / target_tasks_name
+
+    if not args.smoke_dev2:
         use_external_setup = (bundle_dir / "setup-profile.json").is_file()
 
     if not tasks_jsonl.is_file():
@@ -630,41 +654,65 @@ def main() -> int:
 
         served_list = verify_server_serves_model(base_url, served_name)
         reject_adk_gemma4_alias(served_name)
-        runtime_json = ensure_runtime_json_for_model(served_name)
-        package_dir = build_package_dir(native_stage_root / "_package", served_name)
-        shutil.copytree(package_dir, output_dir / "package", dirs_exist_ok=True)
+        runtime_json: str | None = None
+        package_dir = native_stage_root / "_package"
         driver_path = native_stage_root / "_worker_driver.py"
-        write_external_worker_driver(driver_path, use_lora_runtime=bool(runtime_json))
+        if not use_standalone:
+            runtime_json = ensure_runtime_json_for_model(served_name)
+            package_dir = build_package_dir(package_dir, served_name)
+            shutil.copytree(package_dir, output_dir / "package", dirs_exist_ok=True)
+            write_external_worker_driver(driver_path, use_lora_runtime=bool(runtime_json))
+        else:
+            if str(REPO_ROOT) not in sys.path:
+                sys.path.insert(0, str(REPO_ROOT))
+            from competition.standalone_swe_runner import run_single_task_standalone  # noqa: PLC0415
 
         done_rows = {r["task_id"]: r for r in read_jsonl(output_dir / "results.jsonl") if r.get("outcome") != "software_error"}
         todo = [(tid, ln) for tid, ln in tasks_ordered if tid not in done_rows]
         print(
             f"[{utc_now()}] Evaluating {served_name} on {len(tasks_ordered)} tasks "
             f"(seed={args.seed}, already_done={len(done_rows)}, todo={len(todo)}, workers={args.workers}, "
-            f"external_setup={use_external_setup}, server_models={served_list})",
+            f"standalone={use_standalone}, external_setup={use_external_setup}, server_models={served_list})",
             flush=True,
         )
 
         t_start = time.monotonic()
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
-            futs = [
-                pool.submit(
-                    run_single_task_swegemma,
-                    task_id=tid,
-                    task_line=ln,
-                    bundle_dir=bundle_dir,
-                    use_external_setup=use_external_setup,
-                    package_dir=package_dir,
-                    driver_path=driver_path,
-                    runtime_json=runtime_json,
-                    output_dir=output_dir,
-                    native_stage_root=native_stage_root,
-                    base_url=base_url,
-                    seed=args.seed,
-                    real_minutes=args.real_minutes,
-                )
-                for tid, ln in todo
-            ]
+            if use_standalone:
+                futs = [
+                    pool.submit(
+                        run_single_task_standalone,
+                        task_id=tid,
+                        task_line=ln,
+                        bundle_dir=bundle_dir,
+                        output_dir=output_dir,
+                        native_stage_root=native_stage_root,
+                        base_url=base_url,
+                        served_model=served_name,
+                        seed=args.seed,
+                        real_minutes=args.real_minutes,
+                    )
+                    for tid, ln in todo
+                ]
+            else:
+                futs = [
+                    pool.submit(
+                        run_single_task_swegemma,
+                        task_id=tid,
+                        task_line=ln,
+                        bundle_dir=bundle_dir,
+                        use_external_setup=use_external_setup,
+                        package_dir=package_dir,
+                        driver_path=driver_path,
+                        runtime_json=runtime_json,
+                        output_dir=output_dir,
+                        native_stage_root=native_stage_root,
+                        base_url=base_url,
+                        seed=args.seed,
+                        real_minutes=args.real_minutes,
+                    )
+                    for tid, ln in todo
+                ]
             completed_now = 0
             for fut in concurrent.futures.as_completed(futs):
                 row = fut.result()
