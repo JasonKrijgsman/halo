@@ -1,0 +1,1500 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Self-contained pure-Python + Docker SWE benchmark runner & verifier for clean single-node judge hosts.
+
+When `/root/gemma-agent/...` is absent on a judge's clean Linux GPU machine, `eval_gemma4_external124.py`
+delegates seamlessly to this standalone runner, which requires zero proprietary packages, zero tokens,
+and zero pip installs beyond standard vLLM + Docker:
+  1. Auto-downloads the public `eval_data` bundle from Hugging Face Hub (`token=False`) if not already on disk.
+  2. Auto-builds `swebench-sandbox:gemma-2026-10-03` from `python:3.13-slim-trixie` if the Docker image is absent.
+  3. Runs the exact same two-container SWE evaluation protocol (`Container A` sandbox with 9 tools,
+     `SYSTEM_PROMPT`, 20-call / 5-minute budget; `Container B` clean verification container with
+     protected-file stripping, `test_patch` application, `pytest --junitxml`, and JUnit XML validation).
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import datetime as dt
+import difflib
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from typing import Any
+import urllib.parse
+import urllib.request
+import uuid
+import xml.etree.ElementTree as ET
+import zipfile
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SANDBOX_IMAGE = "swebench-sandbox:gemma-2026-10-03"
+DEFAULT_EVAL_HF_REPO = os.environ.get("HALO_EVAL_HF_REPO", "JasonKrijgsman/halo-gemma4-external124-eval")
+
+_WRITE_LOCK = threading.Lock()
+_WHEEL_LOCK = threading.Lock()
+_IMAGE_LOCK = threading.Lock()
+
+SYSTEM_PROMPT = """You are a software engineer. You fix one issue in the Python repository at /workspace.
+
+You work under a hard time limit of a few minutes. When time runs out, the session stops. Only edits that exist in /workspace at that moment count. So edit early and submit early.
+
+## Work in five phases
+
+1. **Locate (at most 4 tool calls).** Take names from the problem statement: files, functions, classes, options, error messages. Search with run_command and grep, for example `grep -rn "def wrap" rich/ | head -20`. Exclude tests and docs from source searches unless the task is about them. Then read only the lines you need with read_file and start_line and end_line. Do not list whole directories. Use the graph tools (search_similar_code, get_code_neighbors, get_code_subgraph) only after grep found nothing, and pass them a symbol name, never a sentence.
+2. **Reproduce (at most 1 tool call, optional).** Do this only when one short command shows the bug, for example `python3 -c "..."` or a script in /tmp. Skip it when it needs more than one command.
+3. **Edit.** As soon as you can say which line changes and how, make that edit in your next call. Do not try to prove the change by reasoning first. Change the library source with edit_file. Copy old_string exactly from the read_file output. Keep it short: three to eight lines that occur once in the file. Make the smallest change that fixes the issue. Use the exact names, messages, exception types and signatures that the problem statement asks for. If edit_file says old_string was not found, read those lines again and retry with a shorter old_string. If edit_file says mandatory input parameters are not present, or fails twice for the same change, do not call edit_file again for that change. Make the change with run_command and a short python3 script instead.
+4. **Test (at most 2 tool calls).** Run one targeted test file or test function, for example `python3 -m pytest tests/test_text.py -q -x -k wrap 2>&1 | tail -20`. Never run the whole test suite. If a test fails for a reason that your change did not cause, ignore it.
+5. **Submit.** Call submit_patch. Then reply with one short sentence.
+
+## Hard rules
+
+- If a message starts with "For context: [model] said", it is a summary of your own earlier steps in this task, not another agent's work. Your files, edits and /tmp scripts are still there.
+- After your first source edit, you have at most 6 more tool calls. Then call submit_patch.
+- When in doubt, submit your best edit. A reasonable patch scores. No patch never scores.
+- Until you have called submit_patch, every reply must contain a tool call. Never reply with text only before that.
+- Keep your thinking short. Decide, then act.
+- Put scratch and reproduction files in /tmp, never in /workspace. write_file only works inside /workspace, so make them with run_command.
+- Never create, edit or delete test files, conftest.py, pytest.ini, pyproject.toml, setup.cfg or tox.ini. The grader resets them. Fix the library source.
+- Do not run pip install. Everything is installed and there is no network.
+- Do not search outside /workspace.
+- Do not refactor or reformat code that the issue does not need.
+- submit_patch and get_status do not count against your tool call budget.
+"""
+
+TOOL_SCHEMAS: list[dict[str, Any]] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "run_command",
+            "description": (
+                "Execute a shell command inside the repository sandbox.\n\n"
+                "        You can run any shell command (Python scripts, tests, git commands, etc.).\n"
+                "        The command runs in the repository workspace. No network access.\n\n"
+                "        Args:\n"
+                '            command: Shell command to execute (e.g., "pytest tests/", "python3 script.py").\n        '
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"command": {"type": "string"}},
+                "required": ["command"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": (
+                "Read the contents of a file from the repository workspace.\n\n"
+                "        Supports reading specific line ranges using start_line and end_line (1-indexed).\n"
+                "        To avoid overwhelming the context window, large files are automatically truncated\n"
+                "        to a maximum number of lines (default: 150 lines).\n\n"
+                "        Args:\n"
+                '            filepath: Relative path within the workspace directory (e.g., "fastapi/main.py", "pyproject.toml").\n'
+                "            start_line: Optional starting line number (1-indexed, inclusive).\n"
+                "            end_line: Optional ending line number (1-indexed, inclusive).\n\n"
+                "        Returns:\n"
+                "            Dictionary containing file content, line range, and truncation status.\n        "
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "filepath": {"type": "string"},
+                    "start_line": {"nullable": True, "type": "integer"},
+                    "end_line": {"nullable": True, "type": "integer"},
+                },
+                "required": ["filepath"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "edit_file",
+            "description": (
+                "Replace a contiguous block of text in an existing file.\n\n"
+                "        More token-efficient than write_file for targeted changes. Provide 2-4 lines of unique\n"
+                "        surrounding context in old_string to ensure an unambiguous match.\n\n"
+                "        Args:\n"
+                "            filepath: Relative path to the target file.\n"
+                "            old_string: Text block to replace.\n"
+                "            new_string: Replacement text block.\n"
+                "            allow_multiple: Replace all occurrences of old_string if True.\n\n"
+                "        Returns:\n"
+                "            Dictionary containing file status, occurrences count, match strategy, and unified diff.\n        "
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "filepath": {"type": "string"},
+                    "old_string": {"type": "string"},
+                    "new_string": {"type": "string"},
+                    "allow_multiple": {"default": False, "type": "boolean"},
+                },
+                "required": ["filepath", "old_string", "new_string"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_file",
+            "description": (
+                "Create or overwrite a file in the workspace.\n\n"
+                "        Args:\n"
+                "            filepath: Relative path to the file to create or overwrite.\n"
+                "            content: Full content of the file.\n        "
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"filepath": {"type": "string"}, "content": {"type": "string"}},
+                "required": ["filepath", "content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_status",
+            "description": "Check active budget details (time, tool calls) and active patch details.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "submit_patch",
+            "description": (
+                "Capture the current working tree modifications as the agent's submission.\n\n"
+                "        This generates a unified git diff against the baseline commit. The agent\n"
+                "        can submit multiple times; only the final submission is evaluated.\n        "
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_code_neighbors",
+            "description": (
+                "Discover structural code graph neighbors (callers and callees) for a given code node.\n\n"
+                "        Args:\n"
+                "            node: Dotted symbol path or suffix of the function, method, or class node (e.g. 'pkg.module.Class.method', 'Class.method', or 'parse_request').\n"
+                "            edge_type: Optional edge relation filter (e.g. 'calls', case-insensitive).\n"
+                "            max_neighbors: Maximum number of neighbor nodes to return (default: 50).\n\n"
+                "        Returns:\n"
+                "            Dictionary with list of neighbor node names and count.\n        "
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "node": {"type": "string"},
+                    "edge_type": {"nullable": True, "type": "string"},
+                    "max_neighbors": {"default": 50, "type": "integer"},
+                },
+                "required": ["node"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_similar_code",
+            "description": (
+                "Find semantically similar code functions and classes using precomputed graph embeddings.\n\n"
+                "        Args:\n"
+                "            query: Dotted symbol path or suffix of a function/method/class in the repository (e.g. 'pkg.module.Class.method', 'Class.method', or 'func_name') to find similar code for. Falls back to lexical keyword matching if no symbol matches.\n"
+                "            k: Number of most similar code nodes to return (default: 10).\n\n"
+                "        Returns:\n"
+                "            Dictionary containing matching node names, code snippets, and similarity scores.\n        "
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "k": {"default": 10, "type": "integer"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_code_subgraph",
+            "description": (
+                "Extract the relationship graph (nodes and connecting edges) for a focal set of code elements.\n\n"
+                "        Args:\n"
+                "            nodes: List of dotted symbol paths or suffix names (e.g. ['pkg.mod.Class.method', 'helper_fn']) to include in the induced subgraph.\n\n"
+                "        Returns:\n"
+                "            Dictionary detailing the subgraph nodes and connecting directed edges.\n        "
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"nodes": {"items": {"type": "string"}, "type": "array"}},
+                "required": ["nodes"],
+            },
+        },
+    },
+]
+
+_PRUNED_TOP_DIRS = (
+    "docs",
+    "docs_src",
+    "tests",
+    "test_data",
+    "examples",
+    "benchmarks",
+    "assets",
+    "imgs",
+    "questions",
+    "site",
+    "g3doc",
+    "google3",
+)
+
+
+def utc_now() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def wire_seed(seed: int, key: str) -> int:
+    return int(hashlib.sha256(f"{seed}:{key}".encode("utf-8")).hexdigest(), 16) % (2**31)
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# Auto-provisioning for Clean Judge Linux Nodes (Docker Image + Public HF Bundle)
+# ---------------------------------------------------------------------------
+
+def ensure_sandbox_docker_image(image: str = SANDBOX_IMAGE) -> None:
+    """Verify `swebench-sandbox:gemma-2026-10-03` exists locally; build it automatically if missing."""
+    probe = subprocess.run(["docker", "image", "inspect", image], capture_output=True, text=True)
+    if probe.returncode == 0:
+        return
+    with _IMAGE_LOCK:
+        probe2 = subprocess.run(["docker", "image", "inspect", image], capture_output=True, text=True)
+        if probe2.returncode == 0:
+            return
+        print(f"[{utc_now()}] Docker image {image} not found locally; building from python:3.13-slim-trixie...", flush=True)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tdir = Path(tmpdir)
+            (tdir / "imp.py").write_text(
+                "import importlib.machinery, importlib.util, sys, types\n"
+                "PY_SOURCE, PY_COMPILED, C_EXTENSION, PKG_DIRECTORY, C_BUILTIN, PY_FROZEN = 1, 2, 3, 5, 6, 7\n"
+                "def new_module(name): return types.ModuleType(name)\n"
+                "def find_module(name, path=None):\n"
+                "    spec = importlib.machinery.PathFinder.find_spec(name, path) if path else importlib.util.find_spec(name)\n"
+                "    if spec is None: raise ImportError(f'No module named {name}')\n"
+                "    if spec.submodule_search_locations is not None:\n"
+                "        return (None, list(spec.submodule_search_locations)[0], ('', '', PKG_DIRECTORY))\n"
+                "    fp = spec.origin or ''\n"
+                "    f = open(fp, 'r', encoding='utf-8') if fp and fp not in ('built-in', 'frozen') else None\n"
+                "    return (f, fp, ('.py', 'r', PY_SOURCE))\n"
+                "def load_module(name, file, pathname, description):\n"
+                "    if file is not None:\n"
+                "        try: file.close()\n"
+                "        except Exception: pass\n"
+                "    spec = importlib.util.spec_from_file_location(name, pathname)\n"
+                "    mod = importlib.util.module_from_spec(spec)\n"
+                "    sys.modules[name] = mod\n"
+                "    if spec.loader: spec.loader.exec_module(mod)\n"
+                "    return mod\n",
+                encoding="utf-8",
+            )
+            (tdir / "Dockerfile").write_text(
+                "FROM python:3.13-slim-trixie\n"
+                "RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends "
+                "git patch protobuf-compiler pigz && rm -rf /var/lib/apt/lists/* && "
+                "pip install --no-cache-dir pytest pytest-timeout==2.1.0 typer pdm-backend "
+                "setuptools wheel poetry-core hatchling flit-core editables standard-telnetlib && "
+                "mkdir -p /wheels\n"
+                "COPY imp.py /usr/local/lib/python3.13/site-packages/imp.py\n"
+                'RUN git config --global user.email "agent@eval" && '
+                'git config --global user.name "Agent" && '
+                "git config --global init.defaultBranch main\n"
+                "ENV TEST_TMPDIR=/tmp\n"
+                "WORKDIR /workspace\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["docker", "build", "-t", image, str(tdir)], check=True)
+
+
+def ensure_public_eval_bundle(
+    bundle_dir: Path | None,
+    tasks_file: str,
+    eval_hf_repo: str = DEFAULT_EVAL_HF_REPO,
+) -> Path:
+    """Return local bundle_dir if present, else download public HF dataset `eval_hf_repo` with token=False."""
+    if bundle_dir is not None and (bundle_dir / tasks_file).is_file():
+        return bundle_dir
+    cache_dir = Path(tempfile.gettempdir()) / "halo_external124_eval_bundle" / eval_hf_repo.replace("/", "__")
+    if (cache_dir / tasks_file).is_file():
+        return cache_dir
+    print(f"[{utc_now()}] Downloading public evaluation bundle {eval_hf_repo} (token=False) -> {cache_dir}...", flush=True)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        from huggingface_hub import snapshot_download  # type: ignore  # noqa: PLC0415
+
+        snapshot_download(
+            repo_id=eval_hf_repo,
+            repo_type="dataset",
+            local_dir=str(cache_dir),
+            token=False,
+        )
+    except ImportError:
+        api_url = f"https://huggingface.co/api/datasets/{eval_hf_repo}/tree/main?recursive=true"
+        req = urllib.request.Request(api_url, headers={"User-Agent": "HaloStandaloneEval/1.0"})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            entries = json.loads(resp.read().decode("utf-8"))
+        for entry in entries:
+            if entry.get("type") != "file":
+                continue
+            rel_path = entry["path"]
+            dest = cache_dir / rel_path
+            if dest.is_file() and dest.stat().st_size == entry.get("size"):
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            raw_url = f"https://huggingface.co/datasets/{eval_hf_repo}/resolve/main/{urllib.parse.quote(rel_path)}"
+            dl_req = urllib.request.Request(raw_url, headers={"User-Agent": "HaloStandaloneEval/1.0"})
+            with urllib.request.urlopen(dl_req, timeout=300) as dl_resp, dest.open("wb") as out_f:
+                shutil.copyfileobj(dl_resp, out_f)
+    if not (cache_dir / tasks_file).is_file():
+        raise FileNotFoundError(f"Downloaded bundle {cache_dir} is missing {tasks_file}")
+    return cache_dir
+
+
+# ---------------------------------------------------------------------------
+# Minimal Docker Sandbox Wrapper
+# ---------------------------------------------------------------------------
+
+class ExecResult:
+    def __init__(self, exit_code: int, stdout: str, stderr: str, timed_out: bool = False) -> None:
+        self.exit_code = exit_code
+        self.stdout = stdout
+        self.stderr = stderr
+        self.timed_out = timed_out
+
+
+class DockerSandbox:
+    def __init__(self, image: str = SANDBOX_IMAGE, extra_env: dict[str, str] | None = None) -> None:
+        self.image = image
+        self.extra_env = dict(extra_env or {})
+
+    def start(self) -> str:
+        cmd = [
+            "docker",
+            "run",
+            "-d",
+            "--network",
+            "none",
+            "--workdir",
+            "/workspace",
+        ]
+        for k, v in self.extra_env.items():
+            cmd.extend(["-e", f"{k}={v}"])
+        cmd.extend([self.image, "sleep", "7200"])
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=120)
+        cid = proc.stdout.strip()
+        self.exec(cid, "mkdir -p /workspace /tmp /wheels", timeout=30)
+        return cid
+
+    def stop(self, cid: str) -> None:
+        if cid:
+            subprocess.run(["docker", "rm", "-f", cid], capture_output=True, text=True, timeout=120)
+
+    def exec(self, cid: str, command: str, timeout: int = 120) -> ExecResult:
+        try:
+            proc = subprocess.run(
+                ["docker", "exec", cid, "/bin/sh", "-c", command],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=timeout,
+            )
+            return ExecResult(proc.returncode, proc.stdout or "", proc.stderr or "", timed_out=False)
+        except subprocess.TimeoutExpired as exc:
+            out = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            err = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+            return ExecResult(-1, out, err, timed_out=True)
+
+    def copy_to(self, cid: str, src: Path, dst: str) -> None:
+        subprocess.run(["docker", "cp", str(src), f"{cid}:{dst}"], check=True, capture_output=True, timeout=180)
+
+    def copy_from(self, cid: str, src: str, dst: Path) -> bool:
+        proc = subprocess.run(["docker", "cp", f"{cid}:{src}", str(dst)], capture_output=True, timeout=120)
+        return proc.returncode == 0
+
+
+# ---------------------------------------------------------------------------
+# Patch & JUnit Verification Utilities (Exact Parity with swegemma)
+# ---------------------------------------------------------------------------
+
+def _unquote_git_path(raw: str) -> str:
+    s = raw.strip().split("\t", 1)[0].strip()
+    if s.startswith('"') and s.endswith('"') and len(s) >= 2:
+        s = s[1:-1]
+    if s in ("/dev/null", ""):
+        return ""
+    if s.startswith(("a/", "b/")):
+        s = s[2:]
+    return s.strip()
+
+
+def extract_test_files_from_patch(test_patch: str) -> list[str]:
+    files: list[str] = []
+    for line in (test_patch or "").splitlines():
+        if line.startswith("diff --git "):
+            m = re.match(r'^diff --git ("?a/.*?"?) ("?b/.*?"?)$', line.strip())
+            if m:
+                for grp in (m.group(2), m.group(1)):
+                    p = _unquote_git_path(grp)
+                    if p and p not in files:
+                        files.append(p)
+        elif line.startswith(("+++ b/", '+++ "b/')):
+            p = _unquote_git_path(line[4:])
+            if p and p not in files:
+                files.append(p)
+    return files
+
+
+def _is_protected_test_or_config_path(rel_path: str) -> bool:
+    p = Path(rel_path)
+    name = p.name
+    if name in {
+        "conftest.py",
+        "pytest.ini",
+        "pyproject.toml",
+        "tox.ini",
+        "setup.cfg",
+        ".pytest.ini",
+        "sitecustomize.py",
+        "usercustomize.py",
+        "_swegemma_stubs.py",
+    }:
+        return True
+    if name.endswith(".pth"):
+        return True
+    if name.startswith("test_") and name.endswith(".py"):
+        return True
+    if name.endswith("_test.py"):
+        return True
+    parts = {part.lower() for part in p.parts[:-1]}
+    return bool({"tests", "test", "testing"} & parts and name.endswith(".py"))
+
+
+def strip_protected_files_from_patch(patch_text: str, extra_protected_paths: list[str] | tuple[str, ...] = ()) -> str:
+    if not patch_text or not patch_text.strip():
+        return ""
+    extra_set = {p.strip() for p in extra_protected_paths if p and p.strip()}
+
+    def _is_protected(path_str: str) -> bool:
+        if not path_str or path_str == "/dev/null":
+            return False
+        return path_str in extra_set or _is_protected_test_or_config_path(path_str)
+
+    sections: list[tuple[list[str], list[str]]] = []
+    cur_lines: list[str] = []
+    cur_paths: list[str] = []
+    in_hunk = False
+    rem_old = 0
+    rem_new = 0
+    saw_hunk = False
+    has_git_hdr = False
+
+    def _flush() -> None:
+        nonlocal cur_lines, cur_paths, in_hunk, rem_old, rem_new, saw_hunk, has_git_hdr
+        if cur_lines:
+            sections.append((cur_lines, cur_paths))
+        cur_lines, cur_paths = [], []
+        in_hunk = saw_hunk = has_git_hdr = False
+        rem_old = rem_new = 0
+
+    for raw_line in patch_text.splitlines(keepends=True):
+        line = raw_line.rstrip("\r\n")
+        if line.startswith("diff --git "):
+            _flush()
+            has_git_hdr = True
+            cur_lines.append(raw_line)
+            m_git = re.match(r'^diff --git ("?a/.*?"?) ("?b/.*?"?)$', line)
+            if m_git:
+                for grp in (m_git.group(1), m_git.group(2)):
+                    p = _unquote_git_path(grp)
+                    if p:
+                        cur_paths.append(p)
+            continue
+        if not in_hunk and line.startswith(("--- a/", '--- "a/', "--- /dev/null")) and cur_lines and (saw_hunk or not has_git_hdr):
+            _flush()
+        if line.startswith("@@ "):
+            in_hunk = True
+            saw_hunk = True
+            m_hunk = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", line)
+            if m_hunk:
+                rem_old = int(m_hunk.group(2)) if m_hunk.group(2) is not None else 1
+                rem_new = int(m_hunk.group(4)) if m_hunk.group(4) is not None else 1
+                if rem_old <= 0 and rem_new <= 0:
+                    in_hunk = False
+            cur_lines.append(raw_line)
+            continue
+        if in_hunk:
+            if line.startswith((" ", "+", "-", "\\")):
+                cur_lines.append(raw_line)
+                if line.startswith(" "):
+                    rem_old -= 1
+                    rem_new -= 1
+                elif line.startswith("-"):
+                    rem_old -= 1
+                elif line.startswith("+"):
+                    rem_new -= 1
+                if rem_old <= 0 and rem_new <= 0:
+                    in_hunk = False
+                continue
+            in_hunk = False
+        cur_lines.append(raw_line)
+        if not saw_hunk and line.startswith(("--- ", "+++ ")):
+            p = _unquote_git_path(line[4:])
+            if p:
+                cur_paths.append(p)
+    _flush()
+
+    kept: list[str] = []
+    for sec_lines, sec_paths in sections:
+        if any(_is_protected(p) for p in sec_paths):
+            continue
+        kept.extend(sec_lines)
+    out = "".join(kept)
+    return out if out.strip() else ""
+
+
+def _extract_test_functions_from_patch(test_patch: str) -> list[str]:
+    if not test_patch:
+        return []
+    added = re.findall(r"^\+\s*(?:async\s+)?def\s+(test_[A-Za-z0-9_]+)\s*\(", test_patch, re.MULTILINE)
+    if added:
+        return list(dict.fromkeys(added))
+    removed = set(re.findall(r"^-\s*(?:async\s+)?def\s+(test_[A-Za-z0-9_]+)\s*\(", test_patch, re.MULTILINE))
+    hunk_headers = re.findall(r"^@@[^@]+@@\s*(?:async\s+)?def\s+(test_[A-Za-z0-9_]+)\b", test_patch, re.MULTILINE)
+    context_defs = re.findall(r"^ \s*(?:async\s+)?def\s+(test_[A-Za-z0-9_]+)\s*\(", test_patch, re.MULTILINE)
+    ctx_set = set(context_defs)
+    combined = list(dict.fromkeys(hunk_headers + context_defs))
+    return [
+        fn
+        for fn in combined
+        if fn not in removed and not (fn not in ctx_set and (any(r.startswith(fn) for r in removed) or any(c != fn and c.startswith(fn) for c in ctx_set)))
+    ]
+
+
+def _node_matches_requirement(node_name: str, req: str, req_short: str, req_base: str) -> bool:
+    if node_name in (req, req_short, req_base):
+        return True
+    short_node = node_name.rsplit("::", 1)[-1].rsplit(".", 1)[-1]
+    if short_node in (req, req_short, req_base):
+        return True
+    if short_node.startswith(f"{req_base}_") or short_node.startswith(f"{req_base}["):
+        return True
+    if len(req_base) >= 68 and short_node.startswith(req_base):
+        return True
+    return short_node.startswith(req_base) and short_node[len(req_base) :].isdigit()
+
+
+def validate_junit_xml(
+    xml_content: str,
+    fail_to_pass: list[str] | tuple[str, ...] = (),
+    pass_to_pass: list[str] | tuple[str, ...] = (),
+    test_patch: str = "",
+) -> tuple[bool, str | None]:
+    if not xml_content or not xml_content.strip():
+        return False, "Missing or empty JUnit XML report"
+    try:
+        root = ET.fromstring(xml_content)
+    except ET.ParseError as exc:
+        return False, f"Malformed JUnit XML: {exc}"
+    suites = [root] if root.tag == "testsuite" else list(root.findall(".//testsuite"))
+    if not suites:
+        return False, "No <testsuite> elements in JUnit XML"
+    tot = sum(int(s.attrib.get("tests", 0)) for s in suites)
+    fails = sum(int(s.attrib.get("failures", 0)) for s in suites)
+    errs = sum(int(s.attrib.get("errors", 0)) for s in suites)
+    skips = sum(int(s.attrib.get("skipped", 0)) for s in suites)
+    passed = tot - fails - errs - skips
+    if tot <= 0 or passed <= 0:
+        return False, f"No passing tests in JUnit XML (total={tot}, passed={passed}, skipped={skips})"
+    if fails > 0 or errs > 0:
+        return False, f"Failures/errors in JUnit XML (failures={fails}, errors={errs})"
+
+    req_nodes = list(fail_to_pass) + list(pass_to_pass)
+    if not req_nodes and test_patch:
+        req_nodes = _extract_test_functions_from_patch(test_patch)
+    if req_nodes:
+        passed_names: set[str] = set()
+        non_pass_names: set[str] = set()
+        for tc in root.findall(".//testcase"):
+            name = tc.attrib.get("name", "")
+            cls = tc.attrib.get("classname", "")
+            cands = {name}
+            if "[" in name:
+                cands.add(name.split("[", 1)[0])
+            if cls:
+                cands.update({f"{cls}::{name}", f"{cls}.{name}", f"{cls.replace('.', '/')}.py::{name}"})
+            if tc.find("failure") is None and tc.find("error") is None and tc.find("skipped") is None:
+                passed_names.update(cands)
+            else:
+                non_pass_names.update(cands)
+        for req in req_nodes:
+            if isinstance(req, str):
+                req_short = req.split("::")[-1]
+                req_base = req_short.split("[", 1)[0]
+                has_p = any(_node_matches_requirement(p, req, req_short, req_base) for p in passed_names)
+                has_np = any(_node_matches_requirement(np, req, req_short, req_base) for np in non_pass_names)
+                if not has_p or has_np:
+                    return False, f"Required test node did not pass: {req}"
+    return True, None
+
+
+# ---------------------------------------------------------------------------
+# Wheel & Workspace Container Preparation
+# ---------------------------------------------------------------------------
+
+def _is_wheel_compatible_py313(filename: str) -> bool:
+    base = os.path.basename(filename)
+    if not base.endswith(".whl"):
+        return False
+    parts = base[:-4].split("-")
+    if len(parts) < 5:
+        return False
+    py_tag, abi_tag = parts[-3], parts[-2]
+    if abi_tag in ("cp38", "cp39", "cp310", "cp311", "cp312") and py_tag in ("cp38", "cp39", "cp310", "cp311", "cp312"):
+        return False
+    return abi_tag == "none" or "abi3" in abi_tag or "cp313" in py_tag
+
+
+def _version_tuple(v: str) -> tuple:
+    return tuple(int(x) if x.isdigit() else x for x in re.split(r"([0-9]+)", v) if x)
+
+
+def _inject_wheels_into_container(docker: DockerSandbox, cid: str, wheels_dir: Path | None, task_tmp: Path) -> None:
+    if wheels_dir is None or not wheels_dir.is_dir():
+        return
+    latest: dict[str, tuple[tuple, Path]] = {}
+    for fname in os.listdir(wheels_dir):
+        if not _is_wheel_compatible_py313(fname):
+            continue
+        p = wheels_dir / fname
+        parts = fname[:-4].split("-")
+        pkg_norm = re.sub(r"[-_.]+", "_", parts[0]).lower()
+        if pkg_norm in {"pytest", "pytest_timeout", "pytest_asyncio", "pytest_httpbin", "pytest_xdist", "pluggy", "pip", "setuptools", "wheel"}:
+            continue
+        vt = _version_tuple(parts[1])
+        if pkg_norm not in latest or vt > latest[pkg_norm][0]:
+            latest[pkg_norm] = (vt, p)
+
+    if not latest:
+        return
+
+    staging = task_tmp / "sp_stage"
+    staging.mkdir(parents=True, exist_ok=True)
+    for _, w_path in latest.values():
+        try:
+            with zipfile.ZipFile(w_path, "r") as zf:
+                members = [m for m in zf.infolist() if not m.filename.endswith((".pyc", "/RECORD"))]
+                zf.extractall(staging, members=members)
+        except Exception:
+            pass
+    for data_dir in list(staging.glob("*.data")):
+        for sub_name in ("purelib", "platlib"):
+            sub_dir = data_dir / sub_name
+            if sub_dir.is_dir():
+                for item in sub_dir.iterdir():
+                    dest = staging / item.name
+                    if not dest.exists():
+                        shutil.move(str(item), str(dest))
+        shutil.rmtree(data_dir, ignore_errors=True)
+
+    sp_tar = task_tmp / "sp_bundle.tar"
+    subprocess.run(["tar", "-cf", str(sp_tar), "-C", str(staging), "."], check=True)
+    shutil.rmtree(staging, ignore_errors=True)
+    docker.copy_to(cid, sp_tar, "/var/tmp/sp_bundle.tar")
+    docker.exec(cid, "tar --no-same-owner -xf /var/tmp/sp_bundle.tar -C /usr/local/lib/python3.13/site-packages && rm -f /var/tmp/sp_bundle.tar", timeout=180)
+    sp_tar.unlink(missing_ok=True)
+
+
+def _apply_patch_in_container(docker: DockerSandbox, cid: str, patch_text: str, task_tmp: Path) -> tuple[int, str]:
+    pfile = task_tmp / f"patch_{uuid.uuid4().hex[:8]}.patch"
+    pfile.write_text(patch_text if patch_text.endswith("\n") else patch_text + "\n", encoding="utf-8")
+    remote = f"/tmp/{pfile.name}"
+    docker.copy_to(cid, pfile, remote)
+    pfile.unlink(missing_ok=True)
+    try:
+        for cmd in (
+            f"cd /workspace && git apply {shlex.quote(remote)}",
+            f"cd /workspace && git apply -3 {shlex.quote(remote)}",
+            f"cd /workspace && git apply --ignore-space-change --ignore-whitespace {shlex.quote(remote)}",
+            f"cd /workspace && git apply --recount {shlex.quote(remote)}",
+            f"cd /workspace && patch -p1 --batch --forward -i {shlex.quote(remote)}",
+            f"cd /workspace && patch -p1 -l --batch --forward -i {shlex.quote(remote)}",
+            f"cd /workspace && git apply -p0 {shlex.quote(remote)}",
+        ):
+            res = docker.exec(cid, cmd, timeout=60)
+            if res.exit_code == 0:
+                return 0, ""
+        return 1, res.stderr or res.stdout
+    finally:
+        docker.exec(cid, f"rm -f {shlex.quote(remote)}", timeout=15)
+
+
+def _configure_pytest_workspace(docker: DockerSandbox, cid: str, overwrite: bool = False) -> None:
+    ov = "1" if overwrite else "0"
+    script = (
+        "import sys; from pathlib import Path; ws=Path('/workspace'); ov=sys.argv[1]=='1'; "
+        "ini=ws/'pytest.ini'; ex=ini.read_text(errors='replace') if ini.exists() else ''; "
+        "ini.write_text('[pytest]\\naddopts = -p no:anyio\\nnorecursedirs = .* build dist venv\\npython_classes = Test* *Test\\npython_files = test_*.py *_test.py\\nfilterwarnings =\\n    ignore::DeprecationWarning\\n    ignore::UserWarning\\n') "
+        "if (ov or ('# Hermetic test discovery' not in ex and '[pytest]' not in ex)) else None; "
+        "cf=ws/'conftest.py'; cex=cf.read_text(errors='replace') if cf.exists() else ''; hdr='# Hermetic test discovery hook for SWE-gemma\\n'; "
+        "cf.write_text(hdr + ('\\n' + cex.replace(hdr,'').strip() if cex.strip() else '') + '\\n') "
+        "if (ov or ('# Hermetic test discovery hook for SWE-gemma' not in cex and '# Standard test discovery hook for SWE-gemma' not in cex)) else None"
+    )
+    docker.exec(cid, f"python3 -S -c {shlex.quote(script)} {ov}", timeout=30)
+
+
+def _prepare_task_container(
+    docker: DockerSandbox,
+    cid: str,
+    task: dict[str, Any],
+    bundle_dir: Path,
+    task_tmp: Path,
+    *,
+    is_agent_container: bool,
+) -> None:
+    tid = str(task.get("instance_id") or task.get("task_id") or task["id"])
+    repo = str(task.get("repo") or "")
+    snapshot_path = bundle_dir / "snapshots" / f"{tid}.tgz"
+    if not snapshot_path.is_file():
+        raise FileNotFoundError(f"Snapshot missing: {snapshot_path}")
+
+    docker.copy_to(cid, snapshot_path, f"/tmp/{snapshot_path.name}")
+    ext = docker.exec(
+        cid,
+        f"(tar --no-same-owner -I pigz -xf /tmp/{snapshot_path.name} -C /workspace 2>/dev/null || tar --no-same-owner -xzf /tmp/{snapshot_path.name} -C /workspace) && rm -f /tmp/{snapshot_path.name}",
+        timeout=180,
+    )
+    if ext.exit_code != 0:
+        raise RuntimeError(f"Failed extracting {snapshot_path.name}: {ext.stderr or ext.stdout}")
+
+    docker.exec(
+        cid,
+        'mkdir -p /workspace/.git/info && printf "__pycache__/\\n*.pyc\\n.pytest_cache/\\n*.egg-info/\\nbuild/\\ndist/\\n.coverage\\n.adk_exec_*.py\\n" >> /workspace/.git/info/exclude',
+        timeout=30,
+    )
+
+    wheels_task = bundle_dir / "wheels" / tid
+    wheels_flat = bundle_dir / "wheels"
+    resolved_wheels = wheels_task if wheels_task.is_dir() else (wheels_flat if wheels_flat.is_dir() else None)
+    _inject_wheels_into_container(docker, cid, resolved_wheels, task_tmp)
+
+    docker.exec(
+        cid,
+        "pip install --no-index --find-links=/wheels --no-build-isolation --no-deps -e /workspace 2>/dev/null || true",
+        timeout=120,
+    )
+
+    setup_script = bundle_dir / "sandbox" / "setup.py"
+    if not setup_script.is_file():
+        setup_script = bundle_dir / "setup.py"
+    if setup_script.is_file():
+        docker.copy_to(cid, setup_script, "/tmp/setup.py")
+        docker.exec(cid, f"python3 /tmp/setup.py --fast-path {shlex.quote(repo)} && rm -f /tmp/setup.py", timeout=180)
+
+    # External124 bundle profile hooks (editable post-setup & tenacity pytest-timeout wheel)
+    setup_prof_path = bundle_dir / "setup-profile.json"
+    if setup_prof_path.is_file():
+        sprof = json.loads(setup_prof_path.read_text(encoding="utf-8"))
+        if tid in set(sprof.get("required_admitted_task_ids") or ()):
+            if resolved_wheels and resolved_wheels.is_dir():
+                docker.copy_to(cid, resolved_wheels, "/wheels_task")
+                docker.exec(cid, "cp -f /wheels_task/*.whl /wheels/ 2>/dev/null || true; rm -rf /wheels_task", timeout=60)
+            docker.exec(
+                cid,
+                "pip install --no-index --find-links=/wheels --no-build-isolation --no-deps -e /workspace",
+                timeout=120,
+            )
+
+    qual_prof_path = bundle_dir / "qualification-profile.json"
+    if qual_prof_path.is_file():
+        qprof = json.loads(qual_prof_path.read_text(encoding="utf-8"))
+        tenacity_ids = set((qprof.get("evaluation_setup_rules") or {}).get("tenacity_task_ids") or ())
+        if tid in tenacity_ids and wheels_task.is_dir():
+            for whl in wheels_task.glob("pytest_timeout-2.1.0-*.whl"):
+                docker.copy_to(cid, whl, f"/tmp/{whl.name}")
+                docker.exec(cid, f"python3 -m pip install --no-index --no-deps --force-reinstall /tmp/{whl.name} && rm -f /tmp/{whl.name}", timeout=60)
+
+    _configure_pytest_workspace(docker, cid, overwrite=False)
+
+    # Ensure workspace import visibility via .pth when modules.json is provided and no editable .egg-info installed
+    modules_path = bundle_dir / "modules.json"
+    if modules_path.is_file():
+        mtable = json.loads(modules_path.read_text(encoding="utf-8"))
+        mentry = mtable.get(tid) or {}
+        mod_name = mentry.get("module")
+        if mod_name:
+            pth_cmd = (
+                "python3 -S -c \"import pathlib; ws=pathlib.Path('/workspace'); sp=pathlib.Path('/usr/local/lib/python3.13/site-packages'); "
+                f"target = str(ws/'src') if (ws/'src'/{mod_name!r}).exists() or (ws/'src'/{(mod_name + '.py')!r}).exists() else str(ws); "
+                "(sp/'_workspace_editable.pth').write_text(target + '\\n')\""
+            )
+            docker.exec(cid, pth_cmd, timeout=30)
+
+    commit_msg = "baseline" if is_agent_container else "eval_baseline"
+    docker.exec(
+        cid,
+        f'cd /workspace && git add -A && git commit -m "{commit_msg}" --allow-empty -q && git tag -f _swegemma_baseline',
+        timeout=60,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Flexible File Replacement (`edit_file` exact -> line-trimmed fallback)
+# ---------------------------------------------------------------------------
+
+def _apply_edit_replacement(content: str, old_string: str, new_string: str, filepath: str, allow_multiple: bool) -> tuple[str, int, str, str]:
+    if not old_string:
+        raise ValueError("old_string cannot be empty.")
+    cnt = content.count(old_string)
+    strategy = "exact"
+    if cnt == 1 or (cnt > 1 and allow_multiple):
+        new_content = content.replace(old_string, new_string) if allow_multiple else content.replace(old_string, new_string, 1)
+        occ = cnt if allow_multiple else 1
+    elif cnt > 1:
+        raise ValueError(f"Target string occurs {cnt} times in {filepath}. Please provide more surrounding context.")
+    else:
+        # Flexible line-trimmed match
+        src_lines = content.splitlines(keepends=True)
+        old_lines = [ln.strip() for ln in old_string.splitlines()]
+        if not old_lines:
+            raise ValueError(f"old_string was not found in {filepath}.")
+        matches: list[int] = []
+        n_old = len(old_lines)
+        for i in range(len(src_lines) - n_old + 1):
+            if all(src_lines[i + j].strip() == old_lines[j] for j in range(n_old)):
+                matches.append(i)
+        if not matches:
+            raise ValueError(f"old_string was not found in {filepath}.")
+        if len(matches) > 1 and not allow_multiple:
+            raise ValueError(f"Target string flexibly matches {len(matches)} locations in {filepath}. Please provide more surrounding context.")
+        strategy = "flexible"
+        new_lines_out: list[str] = []
+        last_idx = 0
+        chosen = matches if allow_multiple else matches[:1]
+        rep_text = new_string if (not new_string or new_string.endswith("\n")) else new_string + "\n"
+        for m_idx in chosen:
+            new_lines_out.extend(src_lines[last_idx:m_idx])
+            new_lines_out.append(rep_text)
+            last_idx = m_idx + n_old
+        new_lines_out.extend(src_lines[last_idx:])
+        new_content = "".join(new_lines_out)
+        occ = len(chosen)
+
+    diff = "".join(
+        difflib.unified_diff(
+            content.splitlines(keepends=True),
+            new_content.splitlines(keepends=True),
+            fromfile=f"a/{filepath}",
+            tofile=f"b/{filepath}",
+        )
+    )
+    return new_content, occ, strategy, diff
+
+
+# ---------------------------------------------------------------------------
+# Verification Container (Container B)
+# ---------------------------------------------------------------------------
+
+def verify_patch_standalone(
+    task: dict[str, Any],
+    bundle_dir: Path,
+    agent_patch: str,
+    task_tmp: Path,
+) -> dict[str, Any]:
+    """Grade `agent_patch` in a clean Docker verification container (Container B)."""
+    t0 = time.monotonic()
+    tid = str(task.get("instance_id") or task.get("task_id") or task["id"])
+    repo = str(task.get("repo") or "")
+    test_patch = str(task.get("test_patch") or "")
+    fail_to_pass = task.get("FAIL_TO_PASS") or ()
+    pass_to_pass = task.get("PASS_TO_PASS") or ()
+    if isinstance(fail_to_pass, str):
+        try:
+            fail_to_pass = json.loads(fail_to_pass)
+        except Exception:
+            fail_to_pass = [fail_to_pass] if fail_to_pass.strip() else []
+    if isinstance(pass_to_pass, str):
+        try:
+            pass_to_pass = json.loads(pass_to_pass)
+        except Exception:
+            pass_to_pass = [pass_to_pass] if pass_to_pass.strip() else []
+
+    extra_env: dict[str, str] = {}
+    qual_prof_path = bundle_dir / "qualification-profile.json"
+    if qual_prof_path.is_file():
+        qprof = json.loads(qual_prof_path.read_text(encoding="utf-8"))
+        if tid in set((qprof.get("evaluation_setup_rules") or {}).get("tenacity_task_ids") or ()):
+            extra_env["PYTEST_ADDOPTS"] = "-p timeout --timeout=30 --timeout-method=signal"
+
+    docker = DockerSandbox(SANDBOX_IMAGE, extra_env=extra_env)
+    cid = docker.start()
+    try:
+        _prepare_task_container(docker, cid, task, bundle_dir, task_tmp, is_agent_container=False)
+        target_test_files = list(task.get("test_files") or []) or extract_test_files_from_patch(test_patch)
+        effective_patch = strip_protected_files_from_patch(agent_patch, extra_protected_paths=target_test_files)
+
+        if effective_patch.strip():
+            rc_apply, err_apply = _apply_patch_in_container(docker, cid, effective_patch, task_tmp)
+            if rc_apply != 0:
+                return {
+                    "resolved": False,
+                    "test_exit_code": rc_apply,
+                    "effective_patch_bytes": len(effective_patch),
+                    "error": f"Failed to apply agent patch: {err_apply[:300]}",
+                    "duration_seconds": round(time.monotonic() - t0, 2),
+                }
+
+        # Reset protected test and config files before applying sealed test_patch
+        files_to_reset = list(
+            dict.fromkeys(
+                target_test_files
+                + ["conftest.py", "pytest.ini", "sitecustomize.py", "usercustomize.py", "_swegemma_stubs.py"]
+            )
+        )
+        quoted_reset = " ".join(shlex.quote(p) for p in files_to_reset if p)
+        if quoted_reset:
+            docker.exec(
+                cid,
+                f"cd /workspace && git checkout HEAD -- {quoted_reset} 2>/dev/null || true; git clean -f -- {quoted_reset} 2>/dev/null || true",
+                timeout=30,
+            )
+
+        if test_patch.strip():
+            rc_tp, err_tp = _apply_patch_in_container(docker, cid, test_patch, task_tmp)
+            if rc_tp != 0:
+                return {
+                    "resolved": False,
+                    "test_exit_code": -1,
+                    "effective_patch_bytes": len(effective_patch),
+                    "error": f"Failed to apply test_patch: {err_tp[:300]}",
+                    "duration_seconds": round(time.monotonic() - t0, 2),
+                }
+
+        setup_script = bundle_dir / "sandbox" / "setup.py"
+        if setup_script.is_file():
+            docker.copy_to(cid, setup_script, "/tmp/setup.py")
+            docker.exec(cid, f"python3 /tmp/setup.py --fast-path {shlex.quote(repo)} && rm -f /tmp/setup.py", timeout=180)
+        _configure_pytest_workspace(docker, cid, overwrite=True)
+
+        pytest_targets = [p for p in target_test_files if Path(p).name != "conftest.py" and p.endswith(".py")] or target_test_files
+        targets_str = " ".join(shlex.quote(p) for p in pytest_targets) if pytest_targets else "."
+        junit_xml = f"/tmp/_swegemma_junit_{uuid.uuid4().hex[:12]}.xml"
+        pytest_cmd = (
+            f"cd /workspace && PYTHONSAFEPATH=1 PYTHONNOUSERSITE=1 python3 -s -m pytest {targets_str} "
+            f'--junitxml={junit_xml} -p no:anyio -o timeout=0 -o python_classes="Test* *Test" -q'
+        )
+        test_res = docker.exec(cid, pytest_cmd, timeout=300)
+        resolved = test_res.exit_code == 0
+        err_msg: str | None = None
+        if resolved:
+            xml_res = docker.exec(cid, f"cat {junit_xml} 2>/dev/null || true", timeout=30)
+            stdout_low = (test_res.stdout or "").lower()
+            stdout_invalid = (
+                bool(re.search(r"\b0 passed\b", stdout_low))
+                or "no tests ran" in stdout_low
+                or "collected 0 items" in stdout_low
+                or (stdout_low.strip() != "" and "passed" not in stdout_low)
+            )
+            j_ok, j_reason = validate_junit_xml(
+                xml_res.stdout or "",
+                fail_to_pass=fail_to_pass,
+                pass_to_pass=pass_to_pass,
+                test_patch=test_patch,
+            )
+            if not j_ok:
+                resolved = False
+                err_msg = j_reason
+            elif stdout_invalid:
+                resolved = False
+                err_msg = "Pytest stdout summary indicates zero passing tests"
+        return {
+            "resolved": resolved,
+            "test_exit_code": test_res.exit_code,
+            "effective_patch_bytes": len(effective_patch),
+            "error": err_msg,
+            "duration_seconds": round(time.monotonic() - t0, 2),
+        }
+    finally:
+        docker.stop(cid)
+
+
+# ---------------------------------------------------------------------------
+# Initial Prompt & Agent Execution Loop (Container A)
+# ---------------------------------------------------------------------------
+
+def _build_initial_user_prompt(task: dict[str, Any], workspace_tree: str) -> str:
+    repo = str(task.get("repo") or "")
+    problem = str(task.get("problem_statement") or "")
+    hints = str(task.get("hints_text") or "").strip()
+    parts = [f"You are evaluating a software engineering task for repository {repo}.\n\nProblem Statement:\n{problem}\n"]
+    if hints:
+        parts.append(f"## Hints:\n{hints}\n")
+    parts.append(
+        "## Task Budget (Session terminates when any budget is exhausted)\n"
+        "- Time allowance: 5 minutes\n"
+        "- Tool calls allowance: 20 calls\n"
+        "- Max loop iterations: 50 turns\n"
+    )
+    parts.append(
+        "## Execution Environment Rules\n"
+        "- Single command timeout: 120 seconds (commands exceeding this fail without ending the session)\n"
+        "- Command output limit: 5000 characters\n"
+        "- File view limit: 150 lines per read_file call\n"
+        "- File character limit: 10000 characters per read_file call\n"
+        "- Environment is offline (no network/PyPI access). All repository and test dependencies are ALREADY pre-installed. Do NOT attempt to run pip install or download packages.\n"
+    )
+    parts.append(
+        "## Instructions:\n"
+        "0. All source code is under `/workspace`. Do NOT search outside `/workspace` (e.g. `/usr/`, `/wheels/`, system site-packages). If imports fail, the issue is in the source code under `/workspace`, not in missing system packages.\n"
+        "1. Analyze the problem statement and any provided hints carefully to identify all requested script paths, CLI subcommands, or Python modules.\n"
+        "2. Inspect existing codebase conventions and test files before making edits.\n"
+        "3. Verify your implementation using targeted tests or inline assertions before submitting.\n"
+        "4. Call submit_patch only after your implementation is complete and verified.\n"
+        "5. As your final action, you must return a text-only response reporting your completion to terminate the session."
+    )
+    if workspace_tree.strip():
+        parts.append(
+            "## Workspace Layout\n"
+            "The repository is located at `/workspace`. Here is the directory tree (up to 3 levels):\n"
+            f"```\n{workspace_tree.strip()}\n```\n"
+        )
+    return "\n".join(parts)
+
+
+def _resolve_rel_workspace_path(filepath: str) -> str:
+    s = (filepath or "").strip()
+    if s == "/workspace":
+        raise ValueError("Refers to /workspace directory, not a file.")
+    if s.startswith("/workspace/"):
+        s = s[len("/workspace/") :]
+    if s.startswith("/") or ".." in Path(s).parts:
+        raise ValueError(f"Path '{filepath}' escapes /workspace.")
+    if not s:
+        raise ValueError("Empty filepath.")
+    return s
+
+
+def _call_vllm_tool_turn(
+    base_url: str,
+    model: str,
+    messages: list[dict[str, Any]],
+    seed_val: int,
+) -> dict[str, Any]:
+    chat_url = base_url.rstrip("/") + "/chat/completions"
+    tok_url = base_url.rstrip("/").removesuffix("/v1") + "/tokenize"
+    ptoks = 8192
+    try:
+        t_req = urllib.request.Request(
+            tok_url,
+            data=json.dumps({"model": model, "messages": messages, "tools": TOOL_SCHEMAS, "add_generation_prompt": True}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(t_req, timeout=30) as resp:
+            ptoks = int(json.loads(resp.read().decode("utf-8")).get("count") or 8192)
+    except Exception:
+        ptoks = max(2048, len(json.dumps(messages)) // 3)
+
+    max_out = max(512, min(8192, 32768 - ptoks))
+    payload = {
+        "model": model,
+        "messages": messages,
+        "tools": TOOL_SCHEMAS,
+        "temperature": 0.2,
+        "top_p": 0.95,
+        "max_tokens": max_out,
+        "seed": seed_val,
+        "chat_template_kwargs": {"enable_thinking": True},
+        "thinking_token_budget": 1024,
+    }
+    raw = json.dumps(payload).encode("utf-8")
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(
+                chat_url,
+                data=raw,
+                headers={"Content-Type": "application/json", "User-Agent": "HaloStandaloneSWE/1.0"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=240) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+                return (body.get("choices") or [{}])[0].get("message") or {}
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(2 * (attempt + 1))
+    return {}
+
+
+def run_single_task_standalone(
+    *,
+    task_id: str,
+    task_line: str,
+    bundle_dir: Path,
+    output_dir: Path,
+    native_stage_root: Path,
+    base_url: str,
+    served_model: str,
+    seed: int,
+    real_minutes: float = 15.0,
+) -> dict[str, Any]:
+    ensure_sandbox_docker_image(SANDBOX_IMAGE)
+    task = json.loads(task_line)
+    w_seed = wire_seed(seed, task_id)
+    task_tmp = native_stage_root / "standalone_tmp" / task_id
+    if task_tmp.exists():
+        shutil.rmtree(task_tmp, ignore_errors=True)
+    task_tmp.mkdir(parents=True, exist_ok=True)
+
+    t0 = time.monotonic()
+    tool_calls_used = 0
+    llm_calls_used = 0
+    max_tool_calls = 20
+    max_turns = 50
+    submitted_patch: str | None = None
+    patch_submitted = False
+    ended_by = "finished"
+    agent_error: str | None = None
+
+    extra_env: dict[str, str] = {}
+    qual_prof_path = bundle_dir / "qualification-profile.json"
+    if qual_prof_path.is_file():
+        qprof = json.loads(qual_prof_path.read_text(encoding="utf-8"))
+        if task_id in set((qprof.get("evaluation_setup_rules") or {}).get("tenacity_task_ids") or ()):
+            extra_env["PYTEST_ADDOPTS"] = "-p timeout --timeout=30 --timeout-method=signal"
+
+    target_test_files = list(task.get("test_files") or []) or extract_test_files_from_patch(str(task.get("test_patch") or ""))
+    docker = DockerSandbox(SANDBOX_IMAGE, extra_env=extra_env)
+    cid = ""
+    raw_patch = ""
+    try:
+        cid = docker.start()
+        _prepare_task_container(docker, cid, task, bundle_dir, task_tmp, is_agent_container=True)
+
+        prune_clauses = " ".join(f'-not -path "./{d}/*"' for d in _PRUNED_TOP_DIRS)
+        tree_cmd = (
+            "cd /workspace && find . -mindepth 1 -maxdepth 3 "
+            '-not -path "./.*" -not -name ".*" '
+            '-not -name "*.pyc" -not -name "__pycache__" -not -path "*/__pycache__/*" '
+            '-not -path "./*.egg-info*" '
+            f"{prune_clauses} | awk -F/ '{{print NF, $0}}' | sort -n -k1,1 -k2 | head -200 | cut -d' ' -f2- | sort"
+        )
+        tree_res = docker.exec(cid, tree_cmd, timeout=30)
+        user_prompt = _build_initial_user_prompt(task, tree_res.stdout or "")
+
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ]
+        session_t0 = time.monotonic()
+        deadline = session_t0 + real_minutes * 60.0
+
+        while llm_calls_used < max_turns:
+            if time.monotonic() >= deadline:
+                ended_by = "time_limit"
+                agent_error = "Session time budget exhausted"
+                break
+
+            choice_msg = _call_vllm_tool_turn(base_url, served_model, messages, wire_seed(w_seed, f"turn_{llm_calls_used}"))
+            llm_calls_used += 1
+
+            raw_tcs = choice_msg.get("tool_calls") or []
+            wire_tcs = []
+            for idx, tc in enumerate(raw_tcs):
+                fn = tc.get("function") or {}
+                args_raw = fn.get("arguments")
+                if not isinstance(args_raw, str):
+                    args_raw = json.dumps(args_raw if args_raw is not None else {}, ensure_ascii=False)
+                wire_tcs.append(
+                    {
+                        "id": str(tc.get("id") or f"call_{llm_calls_used}_{idx}"),
+                        "type": "function",
+                        "function": {"name": str(fn.get("name") or ""), "arguments": args_raw},
+                    }
+                )
+            asst_msg: dict[str, Any] = {
+                "role": "assistant",
+                "content": choice_msg.get("content") if (choice_msg.get("content") or not wire_tcs) else None,
+            }
+            reasoning = choice_msg.get("reasoning_content") or choice_msg.get("reasoning")
+            if reasoning:
+                asst_msg["reasoning_content"] = str(reasoning)
+            if wire_tcs:
+                asst_msg["tool_calls"] = wire_tcs
+            messages.append(asst_msg)
+
+            if not wire_tcs:
+                if not patch_submitted:
+                    ended_by = "no_submit"
+                break
+
+            budget_exhausted = False
+            for tc in wire_tcs:
+                fn_name = tc["function"]["name"]
+                try:
+                    fn_args = json.loads(tc["function"]["arguments"]) if tc["function"]["arguments"].strip() else {}
+                    if not isinstance(fn_args, dict):
+                        fn_args = {}
+                except ValueError:
+                    fn_args = {}
+
+                is_free = fn_name in ("submit_patch", "get_status")
+                if not is_free:
+                    if tool_calls_used >= max_tool_calls:
+                        ended_by = "call_limit"
+                        agent_error = f"Exceeded tool call budget ({max_tool_calls} calls)"
+                        budget_exhausted = True
+                        break
+                    tool_calls_used += 1
+
+                if fn_name == "run_command":
+                    rem_s = max(5, min(120, int(deadline - time.monotonic())))
+                    r_exec = docker.exec(cid, str(fn_args.get("command") or ""), timeout=rem_s)
+                    if r_exec.timed_out:
+                        resp_obj = {"status": "error", "error_type": "TimeoutExceeded", "error_message": f"Command timed out after {rem_s} seconds"}
+                    elif r_exec.exit_code != 0:
+                        resp_obj = {
+                            "status": "error",
+                            "error_type": "CommandError",
+                            "error_message": (r_exec.stderr or r_exec.stdout)[:5000],
+                            "details": {"stdout": r_exec.stdout[:5000], "stderr": r_exec.stderr[:5000], "exit_code": r_exec.exit_code},
+                        }
+                    else:
+                        resp_obj = {"status": "ok", "stdout": r_exec.stdout[:5000], "stderr": r_exec.stderr[:5000], "exit_code": 0}
+                elif fn_name == "read_file":
+                    try:
+                        rel_fp = _resolve_rel_workspace_path(str(fn_args.get("filepath") or ""))
+                        local_f = task_tmp / f"rf_{uuid.uuid4().hex[:8]}"
+                        if not docker.copy_from(cid, f"/workspace/{rel_fp}", local_f):
+                            raise FileNotFoundError(f"File '{rel_fp}' not found in workspace.")
+                        text = local_f.read_text(encoding="utf-8", errors="replace")
+                        local_f.unlink(missing_ok=True)
+                        lines = text.splitlines()
+                        tot_l = len(lines)
+                        if tot_l == 0:
+                            resp_obj = {"status": "ok", "filepath": rel_fp, "content": "", "start_line": 1, "end_line": 0, "total_lines": 0, "is_truncated": False}
+                        else:
+                            sl = max(1, int(fn_args["start_line"])) if fn_args.get("start_line") is not None else 1
+                            el = min(tot_l, int(fn_args["end_line"])) if fn_args.get("end_line") is not None else tot_l
+                            if sl > el:
+                                resp_obj = {"status": "error", "error_type": "ValueError", "error_message": f"start_line ({sl}) > end_line ({el})"}
+                            else:
+                                trunc = False
+                                if (el - sl + 1) > 150:
+                                    el = sl + 149
+                                    trunc = True
+                                snip = "\n".join(lines[sl - 1 : el])
+                                if len(snip) > 10000:
+                                    snip = snip[:10000]
+                                    trunc = True
+                                resp_obj = {"status": "ok", "filepath": rel_fp, "content": snip, "start_line": sl, "end_line": el, "total_lines": tot_l, "is_truncated": trunc}
+                    except Exception as exc:
+                        resp_obj = {"status": "error", "error_type": "FileReadError", "error_message": str(exc)}
+                elif fn_name == "write_file":
+                    try:
+                        rel_fp = _resolve_rel_workspace_path(str(fn_args.get("filepath") or ""))
+                        content_str = str(fn_args.get("content") or "")
+                        dest_in_c = Path("/workspace") / rel_fp
+                        local_f = task_tmp / dest_in_c.name
+                        local_f.write_text(content_str, encoding="utf-8")
+                        docker.exec(cid, f"mkdir -p {shlex.quote(str(dest_in_c.parent))}", timeout=15)
+                        docker.copy_to(cid, local_f, f"{dest_in_c.parent}/")
+                        local_f.unlink(missing_ok=True)
+                        resp_obj = {"status": "ok", "filepath": rel_fp, "size": len(content_str)}
+                    except Exception as exc:
+                        resp_obj = {"status": "error", "error_type": "FileWriteError", "error_message": str(exc)}
+                elif fn_name == "edit_file":
+                    try:
+                        rel_fp = _resolve_rel_workspace_path(str(fn_args.get("filepath") or ""))
+                        dest_in_c = Path("/workspace") / rel_fp
+                        local_f = task_tmp / f"ef_{uuid.uuid4().hex[:8]}_{dest_in_c.name}"
+                        if not docker.copy_from(cid, str(dest_in_c), local_f):
+                            raise FileNotFoundError(f"File '{rel_fp}' not found in workspace.")
+                        orig = local_f.read_text(encoding="utf-8", errors="replace")
+                        new_c, occ, strat, udiff = _apply_edit_replacement(
+                            orig,
+                            str(fn_args.get("old_string") or ""),
+                            str(fn_args.get("new_string") or ""),
+                            rel_fp,
+                            bool(fn_args.get("allow_multiple", False)),
+                        )
+                        out_f = task_tmp / dest_in_c.name
+                        out_f.write_text(new_c, encoding="utf-8")
+                        docker.copy_to(cid, out_f, f"{dest_in_c.parent}/")
+                        local_f.unlink(missing_ok=True)
+                        out_f.unlink(missing_ok=True)
+                        resp_obj = {"status": "ok", "filepath": rel_fp, "occurrences": occ, "strategy": strat, "diff": udiff[:5000], "is_truncated": len(udiff) > 5000}
+                    except Exception as exc:
+                        resp_obj = {"status": "error", "error_type": "FileEditError", "error_message": str(exc)}
+                elif fn_name == "get_status":
+                    elapsed_s = round(time.monotonic() - session_t0, 1)
+                    resp_obj = {
+                        "status": "ok",
+                        "tool_calls_used": tool_calls_used,
+                        "tool_calls_remaining": max(0, max_tool_calls - tool_calls_used),
+                        "max_tool_calls": max_tool_calls,
+                        "patch_submitted": patch_submitted,
+                        "patch_size": len(submitted_patch or ""),
+                        "time_seconds_remaining": max(0.0, round(300.0 - elapsed_s, 1)),
+                        "max_time_minutes": 5,
+                        "agent_elapsed_seconds": elapsed_s,
+                        "max_turns": max_turns,
+                    }
+                elif fn_name == "submit_patch":
+                    docker.exec(cid, "cd /workspace && git add -N .", timeout=30)
+                    dres = docker.exec(cid, "cd /workspace && (git diff --binary _swegemma_baseline 2>/dev/null || git diff --binary HEAD)", timeout=60)
+                    cleaned = strip_protected_files_from_patch(dres.stdout or "", extra_protected_paths=target_test_files)
+                    submitted_patch = cleaned
+                    patch_submitted = True
+                    resp_obj = {"status": "ok", "patch_size": len(cleaned), "files_changed": cleaned.count("diff --git")}
+                elif fn_name in ("get_code_neighbors", "search_similar_code", "get_code_subgraph"):
+                    resp_obj = {"status": "error", "error_type": "GraphLookupError", "error_message": "Precomputed code graph index not available for this repository; use grep via run_command."}
+                else:
+                    resp_obj = {"status": "error", "error_type": "UnknownTool", "error_message": f"Unknown tool: {fn_name}"}
+
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc["id"],
+                        "name": fn_name,
+                        "content": json.dumps(resp_obj, ensure_ascii=False),
+                    }
+                )
+
+            if budget_exhausted:
+                break
+        else:
+            ended_by = "turn_limit"
+
+        if patch_submitted and submitted_patch is not None:
+            raw_patch = submitted_patch
+        else:
+            docker.exec(cid, "cd /workspace && git add -N .", timeout=30)
+            dres = docker.exec(cid, "cd /workspace && (git diff --binary _swegemma_baseline 2>/dev/null || git diff --binary HEAD)", timeout=60)
+            raw_patch = strip_protected_files_from_patch(dres.stdout or "", extra_protected_paths=target_test_files)
+    except Exception as exc:
+        shutil.rmtree(task_tmp, ignore_errors=True)
+        row = {
+            "task_id": task_id,
+            "outcome": "software_error",
+            "ended_by": "error",
+            "graded": False,
+            "resolved": None,
+            "patch_bytes": 0,
+            "tool_calls": tool_calls_used,
+            "llm_calls": llm_calls_used,
+            "test_exit_code": None,
+            "wire_seed": w_seed,
+            "wall_seconds": round(time.monotonic() - t0, 1),
+            "process_exit": 1,
+            "removed_containers": 1 if cid else 0,
+            "error": f"Standalone runner error: {exc}"[:400],
+            "finished_utc": utc_now(),
+        }
+        with _WRITE_LOCK:
+            with (output_dir / "results.jsonl").open("a", encoding="utf-8") as out_f:
+                out_f.write(json.dumps(row) + "\n")
+        return row
+    finally:
+        if cid:
+            docker.stop(cid)
+
+    # Phase 2: Grade in clean Container B
+    verdict = verify_patch_standalone(task, bundle_dir, raw_patch, task_tmp)
+    shutil.rmtree(task_tmp, ignore_errors=True)
+
+    resolved = bool(verdict["resolved"])
+    patch_bytes = int(verdict["effective_patch_bytes"])
+    if resolved:
+        outcome = "pass"
+    elif ended_by in ("time_limit", "call_limit"):
+        outcome = ended_by
+    elif ended_by == "turn_limit":
+        outcome = "call_limit"
+    elif patch_bytes == 0:
+        outcome = "no_patch"
+    else:
+        outcome = "failed_repair"
+
+    row = {
+        "task_id": task_id,
+        "outcome": outcome,
+        "ended_by": ended_by,
+        "graded": True,
+        "resolved": resolved,
+        "patch_bytes": patch_bytes,
+        "tool_calls": tool_calls_used,
+        "llm_calls": llm_calls_used,
+        "test_exit_code": verdict["test_exit_code"],
+        "wire_seed": w_seed,
+        "wall_seconds": round(time.monotonic() - t0, 1),
+        "process_exit": 0,
+        "removed_containers": 2,
+        "error": (verdict["error"] or agent_error)[:400] if (verdict["error"] or agent_error) else None,
+        "finished_utc": utc_now(),
+    }
+    with _WRITE_LOCK:
+        with (output_dir / "results.jsonl").open("a", encoding="utf-8") as out_f:
+            out_f.write(json.dumps(row) + "\n")
+    return row
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--self-test-dev2", action="store_true", help="Verify standalone Container B grading on 2 dev60 tasks (gold -> pass, empty -> fail).")
+    p.add_argument("--bundle-dir", type=Path, default=Path("/root/gemma-agent/analysis/halo-night1-20261206/sources/dev60"))
+    args = p.parse_args()
+
+    if args.self_test_dev2:
+        ensure_sandbox_docker_image(SANDBOX_IMAGE)
+        lines = [ln for ln in (args.bundle_dir / "tasks.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()][:2]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            troot = Path(tmpdir)
+            for idx, ln in enumerate(lines):
+                t = json.loads(ln)
+                tid = str(t.get("instance_id") or t.get("task_id") or t["id"])
+                gold_res = verify_patch_standalone(t, args.bundle_dir, t["patch"], troot / f"g_{idx}")
+                empty_res = verify_patch_standalone(t, args.bundle_dir, "", troot / f"e_{idx}")
+                print(f"[{tid}] gold={gold_res} | empty={empty_res}", flush=True)
+                if not gold_res["resolved"] or empty_res["resolved"]:
+                    print(f"SELF-TEST FAILED on {tid}!", flush=True)
+                    return 1
+        print("SELF-TEST PASSED: 2/2 gold patches passed and 2/2 empty patches failed!", flush=True)
+        return 0
+    p.print_help()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
