@@ -251,7 +251,7 @@ def main(
     total_sits = 0
     for _, p_win in rollout_outputs:
         if p_win.is_file():
-            total_sits += sum(1 for ln in p_win.read_text(encoding="utf-8").splitlines() if ln.strip())
+            total_sits += sum(1 for ln in p_win.read_text(encoding="utf-8").split("\n") if ln.strip())
 
     wc_summaries: dict[str, dict] = {}
     if score_whitecircle:

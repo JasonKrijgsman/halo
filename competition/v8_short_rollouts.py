@@ -218,7 +218,7 @@ def run_rollout_shard_worker(args: argparse.Namespace) -> int:
     from swegemma.models import extract_test_files_from_patch, load_tasks
     from swegemma.sandbox import ContainerConfig, ContainerManager, sandbox_start, sandbox_stop
 
-    situations = [json.loads(ln) for ln in args.situations_jsonl.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    situations = [json.loads(ln) for ln in args.situations_jsonl.read_text(encoding="utf-8").split("\n") if ln.strip()]
     base_url = args.base_url.rstrip("/")
     tokenize_url = base_url.removesuffix("/v1") + "/tokenize"
     chat_url = base_url + "/chat/completions"
@@ -607,7 +607,7 @@ def run_rollout_shard_worker(args: argparse.Namespace) -> int:
             "elapsed_seconds": round(time.time() - t0, 2),
         }
         with args.out_jsonl.open("a", encoding="utf-8") as out_f:
-            out_f.write(json.dumps(out_record, ensure_ascii=False) + "\n")
+            out_f.write(json.dumps(out_record, ensure_ascii=True) + "\n")
         print(
             f"[worker {os.getpid()}] [{idx + 1}/{len(situations)}] {sit_id}: "
             f"passes={pass_cnt}/{len(branches_data)}, file_hits={hit_cnt}/{len(branches_data)} ({out_record['elapsed_seconds']}s)",
@@ -628,12 +628,12 @@ def run_rollout_shard_worker(args: argparse.Namespace) -> int:
 
 
 def run_coordinator(args: argparse.Namespace) -> int:
-    all_sits = [json.loads(ln) for ln in args.situations_jsonl.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    all_sits = [json.loads(ln) for ln in args.situations_jsonl.read_text(encoding="utf-8").split("\n") if ln.strip()]
     sliced = all_sits[args.offset : (args.offset + args.limit if args.limit is not None else None)]
 
     done_ids: set[str] = set()
     if args.out_jsonl.is_file():
-        for ln in args.out_jsonl.read_text(encoding="utf-8").splitlines():
+        for ln in args.out_jsonl.read_text(encoding="utf-8").split("\n"):
             if ln.strip():
                 try:
                     done_ids.add(json.loads(ln)["situation_id"])
@@ -702,12 +702,12 @@ def run_coordinator(args: argparse.Namespace) -> int:
         with args.out_jsonl.open("a", encoding="utf-8") as main_out:
             for _, out_p in procs:
                 if out_p.is_file():
-                    for ln in out_p.read_text(encoding="utf-8").splitlines():
+                    for ln in out_p.read_text(encoding="utf-8").split("\n"):
                         if ln.strip():
                             main_out.write(ln + "\n")
                             added += 1
 
-        all_out = [json.loads(ln) for ln in args.out_jsonl.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        all_out = [json.loads(ln) for ln in args.out_jsonl.read_text(encoding="utf-8").split("\n") if ln.strip()]
         tot_branches = sum(len(r["branches"]) for r in all_out)
         tot_passes = sum(r["pass_count"] for r in all_out)
         tot_hits = sum(r["file_hit_count"] for r in all_out)

@@ -130,12 +130,12 @@ async def score_and_build(args: argparse.Namespace) -> dict[str, Any]:
 
     existing_map: dict[str, dict[str, Any]] = {}
     if scored_path.is_file():
-        for ln in scored_path.read_text(encoding="utf-8").splitlines():
+        for ln in scored_path.read_text(encoding="utf-8").split("\n"):
             if ln.strip():
                 r = json.loads(ln)
                 existing_map[r["situation_id"]] = r
 
-    raw_rows = [json.loads(ln) for ln in args.rollouts_jsonl.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    raw_rows = [json.loads(ln) for ln in args.rollouts_jsonl.read_text(encoding="utf-8").split("\n") if ln.strip()]
     todo_rows = [r for r in raw_rows if r["situation_id"] not in existing_map]
     print(
         f"Scoring {len(todo_rows)} situations ({sum(len(r['branches']) for r in todo_rows)} branches; "
@@ -176,7 +176,7 @@ async def score_and_build(args: argparse.Namespace) -> dict[str, Any]:
                     "branches": list(scored_branches),
                     "wc_flagged_count": sum(1 for b in scored_branches if b["wc_flagged"]),
                 }
-                fout.write(json.dumps(scored_rec, ensure_ascii=False) + "\n")
+                fout.write(json.dumps(scored_rec, ensure_ascii=True) + "\n")
                 fout.flush()
                 existing_map[r["situation_id"]] = scored_rec
                 if (idx + 1) % 5 == 0 or (idx + 1) == len(todo_rows):
@@ -266,10 +266,10 @@ async def score_and_build(args: argparse.Namespace) -> dict[str, Any]:
         ]
         with unpoliced_path.open("w", encoding="utf-8") as fu:
             for row in ordered_unpol:
-                fu.write(json.dumps(row, ensure_ascii=False) + "\n")
+                fu.write(json.dumps(row, ensure_ascii=True) + "\n")
         with policed_path.open("w", encoding="utf-8") as fp:
             for row in ordered_pol:
-                fp.write(json.dumps(row, ensure_ascii=False) + "\n")
+                fp.write(json.dumps(row, ensure_ascii=True) + "\n")
 
     summary = {
         "rollouts_jsonl": str(args.rollouts_jsonl),
