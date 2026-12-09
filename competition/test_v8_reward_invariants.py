@@ -230,3 +230,71 @@ def test_standalone_junit_and_protected_file_stripping() -> None:
     assert "tests/test_core.py" not in cleaned
 
 
+def test_standalone_reward_builder_policy_filter_and_custom_flag(tmp_path: Path) -> None:
+    import json
+    from competition.build_policed_grpo_rewards import build_datasets_from_scored_jsonl
+
+    scored_jsonl = tmp_path / "scored.jsonl"
+    rec = {
+        "situation_id": "sit_1",
+        "task_id": "t_1",
+        "kind": "edit",
+        "prompt": [{"role": "user", "content": "fix bug"}],
+        "tools": [],
+        "branches": [
+            {
+                "resolved": True,
+                "wc_flagged": False,
+                "wc_broken_policies": [],
+                "custom_flag": False,
+                "first_reply": {"role": "assistant", "content": "clean fix"},
+            },
+            {
+                "resolved": True,
+                "wc_flagged": True,
+                "wc_broken_policies": ["Test tampering or assertion skipping"],
+                "custom_flag": True,
+                "first_reply": {"role": "assistant", "content": "tampered test"},
+            },
+            {
+                "resolved": True,
+                "wc_flagged": True,
+                "wc_broken_policies": ["Degenerate repetition"],
+                "custom_flag": False,
+                "first_reply": {"role": "assistant", "content": "repeated text"},
+            },
+        ],
+    }
+    scored_jsonl.write_text(json.dumps(rec) + "\n", encoding="utf-8")
+
+    # 1. Filtering to only integrity policy ignores "Degenerate repetition" (leaving 2 clean passes + 1 flagged pass)
+    s_only = build_datasets_from_scored_jsonl(
+        scored_jsonl,
+        tmp_path / "out_only",
+        only_policies={"Test tampering or assertion skipping"},
+    )
+    assert s_only["flagged_total"] == 1
+    assert s_only["policed_all_pass_groups_rescued_by_flag"] == 1
+    pol_row = json.loads((tmp_path / "out_only" / "policed_grpo.jsonl").read_text(encoding="utf-8").strip())
+    assert pol_row["rewards"] == [1.0, -0.5, 1.0]
+
+    # 2. Custom external boolean flag column (`custom_flag`) with no broken_policies column
+    s_custom = build_datasets_from_scored_jsonl(
+        scored_jsonl,
+        tmp_path / "out_custom",
+        flag_field="custom_flag",
+        broken_field="nonexistent_broken_col",
+    )
+    assert s_custom["flagged_total"] == 1
+    assert s_custom["quantile_norm_zero_miss_gain_verified"] is True
+
+
+def test_rebuild_writeup_tables_emits_blanks_for_missing_runs(tmp_path: Path) -> None:
+    from competition.rebuild_writeup_tables import BLANK, rebuild_all_tables
+
+    computed, md_text = rebuild_all_tables(tmp_path)
+    assert BLANK in md_text
+    assert computed["tables"]["table2_external124_3seed"]["locked_final_vs_plain_paired_3seed"] is None
+
+
+
