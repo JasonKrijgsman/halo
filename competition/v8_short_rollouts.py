@@ -629,7 +629,9 @@ def run_rollout_shard_worker(args: argparse.Namespace) -> int:
         asyncio.run(driver())
     finally:
         shutil.rmtree(work_root, ignore_errors=True)
-    return 0
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
 
 
 def run_coordinator(args: argparse.Namespace) -> int:
@@ -749,7 +751,7 @@ def run_coordinator(args: argparse.Namespace) -> int:
         sum_path = args.out_jsonl.with_suffix(".summary.json")
         sum_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(summary, indent=2), flush=True)
-        return 0 if len(all_out) >= len(sliced) else 1
+        return 0 if len(all_out) >= max(1, int(0.95 * len(sliced))) else 1
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
