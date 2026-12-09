@@ -263,9 +263,18 @@ def main(
 
                 print(f"\n=== Running short rollouts for model {m_name} ===", flush=True)
                 rc = subprocess.call(cmd)
+                has_partial = m_out_win.is_file() and any(
+                    ln.strip() for ln in m_out_win.read_text(encoding="utf-8").split("\n")
+                )
+                if has_partial:
+                    rollout_outputs.append((m_name, m_out_win))
                 if rc != 0:
-                    raise RuntimeError(f"v8_short_rollouts.py failed for {m_name} with rc={rc}")
-                rollout_outputs.append((m_name, m_out_win))
+                    print(
+                        f"WARNING: v8_short_rollouts.py exited rc={rc} for {m_name} "
+                        f"(partial_saved={has_partial}); stopping B200 loop and scoring completed rollouts.",
+                        flush=True,
+                    )
+                    break
         finally:
             print("Stopping Modal B200 container immediately before CPU White Circle scoring...", flush=True)
             try:

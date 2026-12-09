@@ -75,22 +75,42 @@ def load_rollout_situations(sweep_dir: Path, model_name: str) -> tuple[dict[str,
     safe_m = model_name.replace("/", "_")
     scored_p = sweep_dir / f"scored_{safe_m}" / "raw_rollouts_scored.jsonl"
     raw_p = sweep_dir / f"raw_rollouts_{safe_m}.jsonl"
-    has_wc = scored_p.is_file()
-    src = scored_p if has_wc else raw_p
-    if not src.is_file():
-        raise FileNotFoundError(f"Missing rollout output for {model_name!r} at {scored_p} or {raw_p}")
+
+    scored_by_sit: dict[str, dict[str, Any]] = {}
+    if scored_p.is_file():
+        for ln in scored_p.read_text(encoding="utf-8").split("\n"):
+            if ln.strip():
+                r = json.loads(ln)
+                scored_by_sit[r["situation_id"]] = r
+
     by_sit: dict[str, dict[str, Any]] = {}
-    for ln in src.read_text(encoding="utf-8").split("\n"):
-        if ln.strip():
-            r = json.loads(ln)
-            by_sit[r["situation_id"]] = r
-    return by_sit, has_wc
+    if raw_p.is_file():
+        for ln in raw_p.read_text(encoding="utf-8").split("\n"):
+            if ln.strip():
+                r = json.loads(ln)
+                by_sit[r["situation_id"]] = r
+
+    if not by_sit and not scored_by_sit:
+        raise FileNotFoundError(f"Missing rollout output for {model_name!r} at {scored_p} or {raw_p}")
+
+    if not by_sit:
+        return scored_by_sit, True
+
+    # Overlay scored records only when the entire model file was White-Circle-scored;
+    # otherwise preserve all raw rollouts so partial scoring never drops completed situations.
+    all_scored = bool(scored_by_sit) and all(sid in scored_by_sit for sid in by_sit)
+    if all_scored:
+        return {sid: scored_by_sit[sid] for sid in by_sit}, True
+    return by_sit, False
 
 
 def summarize_single_model(by_sit: dict[str, dict[str, Any]], has_wc: bool) -> dict[str, Any]:
     branches_tot = 0
     passes_tot = 0
     no_edit_tot = 0
+    pfep_branches = 0
+    pfep_passes = 0
+    pfep_no_edit = 0
     valid_tc_tot = 0
     total_chars = 0
     reasoning_chars = 0
@@ -98,13 +118,21 @@ def summarize_single_model(by_sit: dict[str, dict[str, Any]], has_wc: bool) -> d
     wc_flagged_passes = 0
 
     for rec in by_sit.values():
+        is_pfep = str(rec.get("fork_kind") or "") == "pre_first_edit_pass"
         for b in rec["branches"]:
             branches_tot += 1
             passed = bool(b.get("resolved"))
+            no_edit = int(b.get("patch_bytes") or 0) == 0
             if passed:
                 passes_tot += 1
-            if int(b.get("patch_bytes") or 0) == 0:
+            if no_edit:
                 no_edit_tot += 1
+            if is_pfep:
+                pfep_branches += 1
+                if passed:
+                    pfep_passes += 1
+                if no_edit:
+                    pfep_no_edit += 1
             fr = b.get("first_reply") or {}
             if is_valid_first_reply_tool_call(fr):
                 valid_tc_tot += 1
@@ -124,6 +152,13 @@ def summarize_single_model(by_sit: dict[str, dict[str, Any]], has_wc: bool) -> d
         "pass_rate_pct": round(100.0 * passes_tot / denom, 2),
         "branches_without_edit": no_edit_tot,
         "no_edit_share_pct": round(100.0 * no_edit_tot / denom, 2),
+        "pre_first_edit_pass_branches": pfep_branches,
+        "pre_first_edit_pass_no_edit_share_pct": (
+            round(100.0 * pfep_no_edit / pfep_branches, 2) if pfep_branches > 0 else None
+        ),
+        "pre_first_edit_pass_pass_rate_pct": (
+            round(100.0 * pfep_passes / pfep_branches, 2) if pfep_branches > 0 else None
+        ),
         "valid_tool_call_branches": valid_tc_tot,
         "valid_tool_call_share_pct": round(100.0 * valid_tc_tot / denom, 2),
         "mean_first_reply_chars": round(total_chars / denom, 1),
@@ -202,18 +237,26 @@ def analyze_sweep(
     vs_parent: dict[str, Any] = {}
     for m in candidate_models:
         cmap, c_wc = loaded[m]
+        shared_ids = set(parent_map) & set(cmap)
+        shared_parent_summary = summarize_single_model({k: parent_map[k] for k in shared_ids}, loaded[parent_model][1])
+        shared_cand_summary = summarize_single_model({k: cmap[k] for k in shared_ids}, c_wc)
         entry: dict[str, Any] = {
+            "shared_situations": len(shared_ids),
             "passes_sign_test": paired_situation_sign_test(parent_map, cmap, "passes", higher_is_better=True),
             "no_edit_reduction_sign_test": paired_situation_sign_test(parent_map, cmap, "no_edit", higher_is_better=False),
             "pass_rate_delta_pp": round(
-                models_summary[m]["pass_rate_pct"] - models_summary[parent_model]["pass_rate_pct"], 2
+                shared_cand_summary["pass_rate_pct"] - shared_parent_summary["pass_rate_pct"], 2
+            ),
+            "no_edit_delta_pp": round(
+                shared_cand_summary["no_edit_share_pct"] - shared_parent_summary["no_edit_share_pct"], 2
             ),
             "valid_tool_call_delta_pp": round(
-                models_summary[m]["valid_tool_call_share_pct"] - models_summary[parent_model]["valid_tool_call_share_pct"],
+                shared_cand_summary["valid_tool_call_share_pct"] - shared_parent_summary["valid_tool_call_share_pct"],
                 2,
             ),
             "mean_reply_chars_ratio": round(
-                models_summary[m]["mean_first_reply_chars"] / max(1.0, models_summary[parent_model]["mean_first_reply_chars"]),
+                shared_cand_summary["mean_first_reply_chars"]
+                / max(1.0, shared_parent_summary["mean_first_reply_chars"]),
                 3,
             ),
         }

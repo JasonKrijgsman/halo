@@ -664,7 +664,39 @@ def run_coordinator(args: argparse.Namespace) -> int:
         shards[i % eff_workers].append(s)
 
     procs: list[tuple[subprocess.Popen, Path]] = []
+    merged_shards = False
     t0 = time.time()
+
+    def _merge_available_shards() -> int:
+        nonlocal merged_shards
+        if merged_shards:
+            return 0
+        merged_shards = True
+        args.out_jsonl.parent.mkdir(parents=True, exist_ok=True)
+        existing = set(done_ids)
+        if args.out_jsonl.is_file():
+            for ln in args.out_jsonl.read_text(encoding="utf-8").split("\n"):
+                if ln.strip():
+                    try:
+                        existing.add(json.loads(ln)["situation_id"])
+                    except Exception:
+                        pass
+        newly = 0
+        with args.out_jsonl.open("a", encoding="utf-8") as main_out:
+            for _, out_p in procs:
+                if out_p.is_file():
+                    for ln in out_p.read_text(encoding="utf-8").split("\n"):
+                        if ln.strip():
+                            try:
+                                sid = json.loads(ln)["situation_id"]
+                            except Exception:
+                                continue
+                            if sid not in existing:
+                                main_out.write(ln + "\n")
+                                existing.add(sid)
+                                newly += 1
+        return newly
+
     try:
         for w_idx, shard in enumerate(shards):
             in_p = tmp_dir / f"in_{w_idx}.jsonl"
@@ -704,15 +736,7 @@ def run_coordinator(args: argparse.Namespace) -> int:
         for proc, _ in procs:
             proc.wait()
 
-        args.out_jsonl.parent.mkdir(parents=True, exist_ok=True)
-        added = 0
-        with args.out_jsonl.open("a", encoding="utf-8") as main_out:
-            for _, out_p in procs:
-                if out_p.is_file():
-                    for ln in out_p.read_text(encoding="utf-8").split("\n"):
-                        if ln.strip():
-                            main_out.write(ln + "\n")
-                            added += 1
+        added = _merge_available_shards()
 
         all_out = [json.loads(ln) for ln in args.out_jsonl.read_text(encoding="utf-8").split("\n") if ln.strip()]
         tot_branches = sum(len(r["branches"]) for r in all_out)
@@ -753,6 +777,18 @@ def run_coordinator(args: argparse.Namespace) -> int:
         print(json.dumps(summary, indent=2), flush=True)
         return 0 if len(all_out) >= max(1, int(0.95 * len(sliced))) else 1
     finally:
+        for proc, _ in procs:
+            if proc.poll() is None:
+                proc.terminate()
+        for proc, _ in procs:
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                proc.kill()
+        try:
+            _merge_available_shards()
+        except Exception:
+            pass
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
