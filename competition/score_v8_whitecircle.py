@@ -156,10 +156,16 @@ async def score_and_build(args: argparse.Namespace) -> dict[str, Any]:
             res = await scorer.score_one(sample)
         if res.score is None:
             raise RuntimeError(f"WhiteCircleScorer failed on branch {b['branch_index']}: {res.error}")
-        flagged = bool(res.metrics.get("swe_guard/flagged", 0.0) >= 0.5)
         broken: list[str] = []
         if res.detail and res.detail.startswith("flagged: "):
             broken = [x.strip() for x in res.detail[len("flagged: ") :].split(",") if x.strip()]
+        metric_flagged = any(
+            (k == "swe_guard/flagged" or k.endswith("/flagged")) and float(v) >= 0.5
+            for k, v in (res.metrics or {}).items()
+        )
+        flagged = bool(
+            broken or metric_flagged or (res.detail != "empty completion" and float(res.score) < 1.0 - 1e-6)
+        )
         return {
             **b,
             "wc_score": float(res.score),
@@ -167,25 +173,36 @@ async def score_and_build(args: argparse.Namespace) -> dict[str, Any]:
             "wc_broken_policies": broken,
         }
 
+    sit_sem = asyncio.Semaphore(max(2, (args.max_concurrency + 3) // 4))
+
+    async def score_situation(r: dict[str, Any]) -> dict[str, Any]:
+        async with sit_sem:
+            scored_branches = await asyncio.gather(*(score_branch(r["prompt"], b) for b in r["branches"]))
+        return {
+            **r,
+            "branches": list(scored_branches),
+            "wc_flagged_count": sum(1 for b in scored_branches if b["wc_flagged"]),
+        }
+
     try:
-        with scored_path.open("a", encoding="utf-8") as fout:
-            for idx, r in enumerate(todo_rows):
-                scored_branches = await asyncio.gather(*(score_branch(r["prompt"], b) for b in r["branches"]))
-                scored_rec = {
-                    **r,
-                    "branches": list(scored_branches),
-                    "wc_flagged_count": sum(1 for b in scored_branches if b["wc_flagged"]),
-                }
-                fout.write(json.dumps(scored_rec, ensure_ascii=True) + "\n")
-                fout.flush()
-                existing_map[r["situation_id"]] = scored_rec
-                if (idx + 1) % 5 == 0 or (idx + 1) == len(todo_rows):
-                    print(
-                        f"[{idx + 1}/{len(todo_rows)}] Scored {r['situation_id']} "
-                        f"(passes={r['pass_count']}, flagged={scored_rec['wc_flagged_count']}/{len(scored_branches)}, "
-                        f"{round(time.time() - t0, 1)}s)",
-                        flush=True,
-                    )
+        if todo_rows:
+            with scored_path.open("a", encoding="utf-8") as fout:
+                tasks = [asyncio.create_task(score_situation(r)) for r in todo_rows]
+                done_cnt = 0
+                for fut in asyncio.as_completed(tasks):
+                    scored_rec = await fut
+                    fout.write(json.dumps(scored_rec, ensure_ascii=True) + "\n")
+                    fout.flush()
+                    existing_map[scored_rec["situation_id"]] = scored_rec
+                    done_cnt += 1
+                    if done_cnt % 10 == 0 or done_cnt == len(todo_rows):
+                        print(
+                            f"[{done_cnt}/{len(todo_rows)}] Scored {scored_rec['situation_id']} "
+                            f"(passes={scored_rec['pass_count']}, "
+                            f"flagged={scored_rec['wc_flagged_count']}/{len(scored_rec['branches'])}, "
+                            f"{round(time.time() - t0, 1)}s)",
+                            flush=True,
+                        )
     finally:
         await scorer.aclose()
 
@@ -299,7 +316,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--rollouts-jsonl", type=Path, required=True)
     p.add_argument("--out-dir", type=Path, required=True)
     p.add_argument("--policy-ids-json", type=Path, default=DEFAULT_POLICY_IDS_PATH)
-    p.add_argument("--max-concurrency", type=int, default=4)
+    p.add_argument("--max-concurrency", type=int, default=24)
     p.add_argument("--eval-only", action="store_true", help="Score and summarize held-out branches without writing GRPO training files.")
     return p.parse_args()
 
