@@ -103,7 +103,7 @@ def serve_b200_rollout_engine(
         cmd.extend(["--revision", BASE_MODEL_REVISION])
     if lora_modules_str.strip():
         lora_tokens = shlex.split(lora_modules_str.strip())
-        cmd.extend(["--enable-lora", "--max-lora-rank", "32", "--max-loras", "4", "--lora-modules", *lora_tokens])
+        cmd.extend(["--enable-lora", "--max-lora-rank", "32", "--max-loras", "8", "--lora-modules", *lora_tokens])
 
     t0 = time.time()
     proc = sp.Popen(cmd)
@@ -256,11 +256,13 @@ def main(
     wc_summaries: dict[str, dict] = {}
     if score_whitecircle:
         scorer_script = REPO_ROOT / "competition" / "score_v8_whitecircle.py"
+        conda_py = Path.home() / "miniconda3" / "python.exe"
+        scorer_python = str(conda_py) if conda_py.is_file() else sys.executable
         for m_name, p_win in rollout_outputs:
             safe_m = m_name.replace("/", "_")
             wc_dir = out_root / f"scored_{safe_m}"
             wc_cmd = [
-                sys.executable,
+                scorer_python,
                 str(scorer_script),
                 "--rollouts-jsonl",
                 str(p_win),
