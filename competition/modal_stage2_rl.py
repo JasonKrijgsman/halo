@@ -10,9 +10,12 @@ import shutil
 
 import modal
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+_WORKSPACE_IGNORE = [".git", ".git/**", "**/__pycache__", "**/.pytest_cache", "**/*.pyc"]
+
 app = modal.App("halo-gemma4-stage2-rl")
 
-image = (
+image_container_halo = (
     modal.Image.from_registry("public.ecr.aws/whitecircle/halo:blackwell-1.3.0")
     .entrypoint([])
     .run_commands("pip install --upgrade 'typing_extensions>=4.14' 'aiohttp>=3.12' 'whitehalo==1.3.0'")
@@ -30,10 +33,12 @@ image = (
     )
 )
 
+image = image_container_halo.add_local_dir(REPO_ROOT, remote_path="/workspace", copy=False, ignore=_WORKSPACE_IGNORE)
+
 volume = modal.Volume.from_name("halo-gemma4-runs", create_if_missing=True, version=2)
 
 
-def _export_scaled_variants(ckpt_dir: Path, alphas: tuple[int, ...] = (6, 8, 12, 16, 32)) -> dict[str, str]:
+def _export_scaled_variants(ckpt_dir: Path, alphas: tuple[int, ...] = (4, 6, 8, 12, 16, 32)) -> dict[str, str]:
     adapter_cfg_path = ckpt_dir / "adapter_config.json"
     if not adapter_cfg_path.is_file():
         subdirs = sorted(
@@ -69,7 +74,7 @@ def _compose_rank32_variants(
     stage1_dir: Path,
     stage2_ckpt_dir: Path,
     out_root: Path,
-    stage2_alphas: tuple[int, ...] = (6, 8, 12, 16, 32),
+    stage2_alphas: tuple[int, ...] = (4, 6, 8, 12, 16, 32),
 ) -> dict[str, str]:
     """Compose Stage 1 rank-16 LoRA (alpha=8) + Stage 2 rank-16 LoRA into an exact rank-32 LoRA on base Gemma 4."""
     from safetensors.torch import load_file, save_file
@@ -263,8 +268,12 @@ def run_stage2_offline_grpo(
     dataset_path: str,
     output_dir_str: str,
     learning_rate: float = 5.0e-6,
-    kl_beta: float = 0.04,
-    stage1_adapter_path: str = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16/sft-gemma4-26b-a4b-bigrecipe1-r16-served-variants/alpha-8",
+    kl_beta: float = 0.05,
+    stage1_adapter_path: str = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-wcmax-r16/sft-gemma4-26b-a4b-wcmax-r16-served-variants/alpha-6",
+    num_train_epochs: float = 1.0,
+    target_modules: list[str] | None = None,
+    max_prompt_length: int = 30464,
+    max_completion_length: int = 4096,
 ) -> dict:
     import os
     import subprocess
@@ -283,6 +292,9 @@ def run_stage2_offline_grpo(
         "moe_balancing": "none",
         "attn_implementation": "sdpa",
         "dataset": [dataset_path],
+        "chat_template": "/workspace/competition/configs/gemma4-served-thinking.jinja",
+        "force_chat_template": True,
+        "log_decoded_samples": True,
         "tools_field": "tools",
         "test_size": 0.05,
         "advantage_method": "quantile_norm",
@@ -297,19 +309,19 @@ def run_stage2_offline_grpo(
         "lora_alpha": 32,
         "use_rslora": False,
         "lora_dropout": 0.0,
-        "lora_target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"],
+        "lora_target_modules": target_modules or ["q_proj", "k_proj", "v_proj", "o_proj"],
         "per_device_train_batch_size": 1,
         "per_device_eval_batch_size": 1,
         "gradient_accumulation_steps": 4,
-        "num_train_epochs": 2.0,
+        "num_train_epochs": num_train_epochs,
         "gradient_checkpointing": True,
         "gradient_checkpointing_kwargs": {"use_reentrant": True},
         "learning_rate": learning_rate,
         "weight_decay": 0.01,
         "lr_scheduler_type": "cosine",
         "warmup_steps": 3,
-        "max_prompt_length": 12288,
-        "max_completion_length": 2048,
+        "max_prompt_length": max_prompt_length,
+        "max_completion_length": max_completion_length,
         "save_strategy": "steps",
         "save_steps": 18,
         "eval_strategy": "steps",
@@ -347,12 +359,132 @@ def run_stage2_offline_grpo(
     return receipt
 
 
+def _run_workspace_smoke(label: str) -> dict:
+    import hashlib
+    import os
+    import subprocess
+    import time
+    import yaml
+
+    volume.reload()
+    os.chdir("/workspace")
+    out_dir = Path("/mnt/halo/tmp") / f"ws_smoke_{label}"
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+
+    dataset_path = "/mnt/halo/datasets/gemma4-26b-a4b-wcmax-sft/preprocessed"
+    meta_path = Path(dataset_path) / "metadata.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    rendered_tpl = meta["rendered_chat_template"]
+
+    cfg_dict = {
+        "model_name_or_path": "google/gemma-4-26B-A4B-it",
+        "moe_balancing": "none",
+        "attn_implementation": "sdpa",
+        "dataset": dataset_path,
+        "chat_template": rendered_tpl,
+        "force_chat_template": True,
+        "max_length": 16384,
+        "packing": False,
+        "train_on_completions_only": True,
+        "assistant_message_template": "<|turn>model\n",
+        "pad_token": "<pad>",
+        "expert_parallel_size": 1,
+        "use_peft": True,
+        "lora_r": 16,
+        "lora_alpha": 32,
+        "use_rslora": False,
+        "lora_dropout": 0.0,
+        "lora_target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"],
+        "per_device_train_batch_size": 1,
+        "gradient_accumulation_steps": 4,
+        "max_steps": 3,
+        "gradient_checkpointing": True,
+        "gradient_checkpointing_kwargs": {"use_reentrant": True},
+        "seed": 20261019,
+        "learning_rate": 2.0e-4,
+        "lr_scheduler_type": "cosine",
+        "warmup_steps": 1,
+        "max_grad_norm": 1.0,
+        "eval_strategy": "no",
+        "save_strategy": "steps",
+        "save_steps": 3,
+        "save_only_model": False,
+        "output_dir": str(out_dir),
+        "logging_steps": 1,
+        "logging_first_step": True,
+        "report_to": "none",
+        "remove_unused_columns": False,
+        "dataloader_num_workers": 2,
+    }
+    cfg_path = Path("/mnt/halo/tmp") / f"smoke_{label}.yaml"
+    cfg_path.write_text(yaml.safe_dump(cfg_dict, sort_keys=False), encoding="utf-8")
+
+    sft_sha = hashlib.sha256(Path("/workspace/scripts/training/sft.py").read_bytes()).hexdigest()[:16]
+    grpo_sha = hashlib.sha256(Path("/workspace/halo/trainers/grpo/offline/group_rows.py").read_bytes()).hexdigest()[:16]
+    has_mounted_jinja = Path("/workspace/competition/configs/gemma4-served-thinking.jinja").is_file()
+
+    t0 = time.time()
+    res = subprocess.run(
+        ["torchrun", "--nproc_per_node=1", "/workspace/scripts/training/sft.py", str(cfg_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    elapsed = round(time.time() - t0, 2)
+    if res.returncode != 0:
+        raise RuntimeError(f"Smoke {label} failed ({res.returncode}):\n{res.stderr[-2000:]}\n{res.stdout[-2000:]}")
+
+    ts_files = sorted(out_dir.rglob("trainer_state.json"))
+    losses = []
+    if ts_files:
+        ts = json.loads(ts_files[-1].read_text(encoding="utf-8"))
+        losses = [{"step": e["step"], "loss": e["loss"]} for e in ts.get("log_history", []) if "loss" in e]
+    shutil.rmtree(out_dir, ignore_errors=True)
+    return {
+        "label": label,
+        "elapsed_seconds": elapsed,
+        "sft_py_sha16": sft_sha,
+        "group_rows_sha16": grpo_sha,
+        "has_mounted_competition_jinja": has_mounted_jinja,
+        "step_losses": losses,
+    }
+
+
+@app.function(
+    image=image_container_halo,
+    gpu="B200",
+    volumes={"/mnt/halo": volume},
+    secrets=[modal.Secret.from_name("huggingface-secret")],
+    timeout=1800,
+)
+def smoke_image_halo() -> dict:
+    return _run_workspace_smoke("image_halo_1_3_0")
+
+
+@app.function(
+    image=image,
+    gpu="B200",
+    volumes={"/mnt/halo": volume},
+    secrets=[modal.Secret.from_name("huggingface-secret")],
+    timeout=1800,
+)
+def smoke_mounted_checkout() -> dict:
+    return _run_workspace_smoke("mounted_base_commit_checkout")
+
+
 @app.local_entrypoint()
 def main(
     action: str = "merge",
     learning_rate: float = 5.0e-6,
     beta: float = 0.1,
 ) -> None:
+    if action == "compare_workspace_smoke":
+        h_img = smoke_image_halo.spawn()
+        h_mnt = smoke_mounted_checkout.spawn()
+        out = {"image_halo": h_img.get(), "mounted_checkout": h_mnt.get()}
+        print(json.dumps(out, indent=2))
+        return
     s1_alpha8 = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16/sft-gemma4-26b-a4b-bigrecipe1-r16-served-variants/alpha-8"
     merged_path = "/mnt/halo/checkpoints/merged-gemma4-26b-a4b-br1-a8"
     wcmax_a6 = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-wcmax-r16/sft-gemma4-26b-a4b-wcmax-r16-served-variants/alpha-6"

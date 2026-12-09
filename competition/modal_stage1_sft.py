@@ -10,9 +10,12 @@ import shutil
 
 import modal
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+_WORKSPACE_IGNORE = [".git", ".git/**", "**/__pycache__", "**/.pytest_cache", "**/*.pyc"]
+
 app = modal.App("halo-gemma4-stage1-sft")
 
-image = (
+_base_image = (
     modal.Image.from_registry("public.ecr.aws/whitecircle/halo:blackwell-1.3.0")
     .entrypoint([])
     .run_commands("pip install --upgrade 'typing_extensions>=4.14' 'aiohttp>=3.12' 'whitehalo==1.3.0'")
@@ -29,6 +32,8 @@ image = (
         }
     )
 )
+
+image = _base_image.add_local_dir(REPO_ROOT, remote_path="/workspace", copy=False, ignore=_WORKSPACE_IGNORE)
 
 volume = modal.Volume.from_name("halo-gemma4-runs", create_if_missing=True, version=2)
 
