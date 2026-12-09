@@ -20,14 +20,16 @@ from typing import Any
 from scipy import stats
 
 
-def load_results_by_task(results_jsonl: Path) -> dict[str, dict[str, Any]]:
+def load_results_by_task(results_paths: Path | list[Path]) -> dict[str, dict[str, Any]]:
+    paths = [results_paths] if isinstance(results_paths, Path) else list(results_paths)
     rows: dict[str, dict[str, Any]] = {}
-    for ln in results_jsonl.read_text(encoding="utf-8").splitlines():
-        if ln.strip():
-            r = json.loads(ln)
-            tid = str(r.get("task_id") or r.get("instance_id") or "")
-            if tid:
-                rows[tid] = r
+    for p in paths:
+        for ln in p.read_text(encoding="utf-8").splitlines():
+            if ln.strip():
+                r = json.loads(ln)
+                tid = str(r.get("task_id") or r.get("instance_id") or "")
+                if tid:
+                    rows[tid] = r
     return rows
 
 
@@ -185,15 +187,15 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    p_mc = sub.add_parser("paired", help="Run paired McNemar exact test on two results.jsonl files.")
-    p_mc.add_argument("--parent-jsonl", type=Path, required=True)
-    p_mc.add_argument("--candidate-jsonl", type=Path, required=True)
+    p_mc = sub.add_parser("paired", help="Run paired McNemar exact test on one or more results.jsonl files.")
+    p_mc.add_argument("--parent-jsonl", type=Path, nargs="+", required=True)
+    p_mc.add_argument("--candidate-jsonl", type=Path, nargs="+", required=True)
     p_mc.add_argument("--alpha", type=float, default=0.05)
     p_mc.add_argument("--out-json", type=Path, default=None)
 
     p_dg = sub.add_parser("dev60-guard", help="Evaluate dev60 full-episode collapse guard.")
-    p_dg.add_argument("--parent-jsonl", type=Path, required=True)
-    p_dg.add_argument("--candidate-jsonl", type=Path, required=True)
+    p_dg.add_argument("--parent-jsonl", type=Path, nargs="+", required=True)
+    p_dg.add_argument("--candidate-jsonl", type=Path, nargs="+", required=True)
     p_dg.add_argument("--out-json", type=Path, default=None)
 
     p_inv = sub.add_parser("inv-check", help="Evaluate 100-branch investigation file-hit vs pass link.")
