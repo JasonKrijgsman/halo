@@ -193,3 +193,30 @@ def test_built_judge_datasets_on_disk_satisfy_all_invariants() -> None:
     assert bo3["plain"]["single_run_mean"] == 17.0
     assert bo3["plain"]["fixed_rule_check_passed_first"] == 23.0
     assert bo3["plain"]["oracle_any_pass"] == 25
+
+
+def test_modal_patch_judge_hard_timeouts_and_usd_ceiling() -> None:
+    import ast
+
+    src = (REPO_ROOT / "competition" / "modal_patch_judge.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    consts: dict[str, float] = {}
+    func_timeouts: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name in ("MODAL_TRAIN_TIMEOUT_SECONDS", "MODAL_SCORE_TIMEOUT_SECONDS", "MODAL_B200_USD_PER_SECOND"):
+                consts[name] = float(eval(compile(ast.Expression(node.value), "<ast>", "eval"), {"__builtins__": {}}))
+        elif isinstance(node, ast.FunctionDef) and node.name in ("train_patch_judge_sft", "score_plain_and_trained_judge"):
+            for dec in node.decorator_list:
+                if isinstance(dec, ast.Call):
+                    for kw in dec.keywords:
+                        if kw.arg == "timeout":
+                            func_timeouts[node.name] = ast.unparse(kw.value)
+
+    assert consts["MODAL_TRAIN_TIMEOUT_SECONDS"] == 40 * 60
+    assert consts["MODAL_SCORE_TIMEOUT_SECONDS"] == 15 * 60
+    assert func_timeouts["train_patch_judge_sft"] == "MODAL_TRAIN_TIMEOUT_SECONDS"
+    assert func_timeouts["score_plain_and_trained_judge"] == "MODAL_SCORE_TIMEOUT_SECONDS"
+    hard_timeout_max_usd = (consts["MODAL_TRAIN_TIMEOUT_SECONDS"] + consts["MODAL_SCORE_TIMEOUT_SECONDS"]) * consts["MODAL_B200_USD_PER_SECOND"]
+    assert hard_timeout_max_usd < 6.00

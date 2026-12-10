@@ -18,13 +18,19 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import shutil
+import sys
 import time
 
 import modal
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 BASE_MODEL_ID = "google/gemma-4-26B-A4B-it"
 BASE_MODEL_REVISION = "4d7ae4984b7db7de8f8457170b3f1a419ee76d52"
+MODAL_TRAIN_TIMEOUT_SECONDS = 40 * 60
+MODAL_SCORE_TIMEOUT_SECONDS = 15 * 60
+MODAL_B200_USD_PER_SECOND = 6.50 / 3600.0
 _WORKSPACE_IGNORE = [".git", ".git/**", "**/__pycache__", "**/.pytest_cache", "**/*.pyc"]
 
 app = modal.App("halo-gemma4-patch-judge")
@@ -120,11 +126,12 @@ def prepare_hf_dataset_on_cpu() -> dict:
     gpu="B200",
     volumes={"/mnt/halo": volume},
     secrets=[modal.Secret.from_name("huggingface-secret")],
-    timeout=2 * 3600,
+    timeout=MODAL_TRAIN_TIMEOUT_SECONDS,
 )
 def train_patch_judge_sft(
     config_rel_path: str = "competition/configs/sft-gemma4-26b-a4b-patch-judge-lora.yaml",
     output_dir_str: str = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-patch-judge-r16",
+    max_train_seconds: int = 2130,
 ) -> dict:
     """Run unmodified Halo `scripts/training/sft.py` on 1 Modal B200."""
     import os
@@ -141,10 +148,16 @@ def train_patch_judge_sft(
     os.chdir("/workspace")
     cfg_path = Path("/workspace") / config_rel_path
     t0 = time.time()
-    res = subprocess.run(
-        ["torchrun", "--nproc_per_node=1", "/workspace/scripts/training/sft.py", str(cfg_path)],
-        check=False,
-    )
+    try:
+        res = subprocess.run(
+            ["torchrun", "--nproc_per_node=1", "/workspace/scripts/training/sft.py", str(cfg_path)],
+            check=False,
+            timeout=max_train_seconds,
+        )
+    except subprocess.TimeoutExpired as exc:
+        elapsed = round(time.time() - t0, 2)
+        volume.commit()
+        raise RuntimeError(f"Patch Judge SFT exceeded max_train_seconds={max_train_seconds}s ({elapsed}s)") from exc
     elapsed = round(time.time() - t0, 2)
     if res.returncode != 0:
         volume.commit()
@@ -187,12 +200,13 @@ def train_patch_judge_sft(
     gpu="B200",
     volumes={"/mnt/halo": volume},
     secrets=[modal.Secret.from_name("huggingface-secret")],
-    timeout=3600,
+    timeout=MODAL_SCORE_TIMEOUT_SECONDS,
 )
 def score_plain_and_trained_judge(
     served_adapter_dir: str = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-patch-judge-r16-served-a32",
     score_plain: bool = True,
     score_trained: bool = True,
+    max_eval_seconds: int = 880,
 ) -> dict:
     """Co-serve plain Gemma 4 26B-A4B + trained LoRA in ONE B200 vLLM container and score both test sets locally."""
     import signal
@@ -200,9 +214,6 @@ def score_plain_and_trained_judge(
     import urllib.request
 
     from competition.eval_gemma4_patch_judge import (
-        compute_classification_metrics,
-        evaluate_external124_best_of_3,
-        evaluate_full_gate,
         load_eval_jsonl,
         score_via_vllm,
     )
@@ -247,9 +258,10 @@ def score_plain_and_trained_judge(
         cmd.extend(["--enable-lora", "--max-lora-rank", "32", "--lora-modules", f"trained-patch-judge={served_adapter_dir}"])
 
     t0 = time.time()
+    health_wait_limit = min(480, max(120, max_eval_seconds - 90))
     proc = sp.Popen(cmd)
     try:
-        while time.time() - t0 < 600:
+        while time.time() - t0 < health_wait_limit:
             if proc.poll() is not None:
                 raise RuntimeError(f"vllm serve exited prematurely with code {proc.returncode}")
             try:
@@ -260,7 +272,7 @@ def score_plain_and_trained_judge(
                 pass
             time.sleep(2)
         else:
-            raise TimeoutError("Timed out waiting 600s for vllm serve /health")
+            raise TimeoutError(f"Timed out waiting {health_wait_limit}s for vllm serve /health")
 
         startup_s = round(time.time() - t0, 2)
         base_url = "http://127.0.0.1:8000/v1"
@@ -271,9 +283,10 @@ def score_plain_and_trained_judge(
                     fo.write(json.dumps(x, ensure_ascii=False) + "\n")
 
         timings = {"vllm_startup_s": startup_s}
-        plain_val, plain_ext, trained_val, trained_ext = [], [], [], []
 
         if score_plain:
+            if time.time() - t0 >= max_eval_seconds:
+                raise TimeoutError(f"Eval budget {max_eval_seconds}s exhausted before plain scoring")
             ts = time.time()
             plain_val = score_via_vllm(val_rows, base_url=base_url, served_model="plain-gemma4-26b-a4b", workers=32)
             plain_ext = score_via_vllm(ext_rows, base_url=base_url, served_model="plain-gemma4-26b-a4b", workers=32)
@@ -282,6 +295,8 @@ def score_plain_and_trained_judge(
             write_j(res_dir / "plain_ext124_744_preds.jsonl", plain_ext)
 
         if score_trained:
+            if time.time() - t0 >= max_eval_seconds:
+                raise TimeoutError(f"Eval budget {max_eval_seconds}s exhausted before trained scoring")
             ts = time.time()
             trained_val = score_via_vllm(val_rows, base_url=base_url, served_model="trained-patch-judge", workers=32)
             trained_ext = score_via_vllm(ext_rows, base_url=base_url, served_model="trained-patch-judge", workers=32)
@@ -290,22 +305,8 @@ def score_plain_and_trained_judge(
             write_j(res_dir / "trained_ext124_744_preds.jsonl", trained_ext)
 
         timings["total_eval_b200_seconds"] = round(time.time() - t0, 2)
-
-        payload: dict = {"timings": timings}
-        if score_plain and score_trained:
-            gate = evaluate_full_gate(plain_val, trained_val, plain_ext, trained_ext)
-            payload["gate_verdict"] = gate
-            (res_dir / "patch_judge_gate_verdict.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-        elif score_plain:
-            payload["plain_only"] = {
-                "val_200repos": compute_classification_metrics(plain_val),
-                "test_external124_744": compute_classification_metrics(plain_ext),
-                "external124_best_of_3": evaluate_external124_best_of_3(plain_ext),
-            }
-            (res_dir / "plain_only_summary.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-
         volume.commit()
-        return payload
+        return {"timings": timings}
     finally:
         if proc.poll() is None:
             proc.send_signal(signal.SIGTERM)
@@ -319,12 +320,27 @@ def score_plain_and_trained_judge(
 def main(
     local_data_dir: str = r"S:\halo-data\v8_judge",
     mode: str = "all",
+    usd_cap: float = 4.50,
 ) -> None:
     """Modes: `all` (upload + CPU prep + B200 train + B200 co-served eval), `plain_only`, or `eval_only`."""
+    from competition.eval_gemma4_patch_judge import (
+        compute_classification_metrics,
+        evaluate_external124_best_of_3,
+        evaluate_full_gate,
+    )
+
+    if usd_cap <= 0 or usd_cap > 6.00:
+        raise ValueError(f"usd_cap={usd_cap} must be within (0, 6.00]")
+    max_total_b200_s = int(usd_cap / MODAL_B200_USD_PER_SECOND)
     data_root = Path(local_data_dir)
     out_dir = data_root / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    print(
+        f"0. Cost guard armed: usd_cap=USD {usd_cap:.2f} ({max_total_b200_s}s B200 ceiling; "
+        f"Modal hard timeouts: train={MODAL_TRAIN_TIMEOUT_SECONDS}s, score={MODAL_SCORE_TIMEOUT_SECONDS}s).",
+        flush=True,
+    )
     print("1. Uploading leak-free judge JSONLs to Modal volume (/mnt/halo/datasets/v8_judge)...", flush=True)
     with volume.batch_upload(force=True) as batch:
         for fname in ("train.jsonl", "val_200repos.jsonl", "test_external124_744.jsonl", "dedup_and_provenance_audit.json"):
@@ -333,45 +349,102 @@ def main(
                 raise FileNotFoundError(f"Missing local judge dataset file: {fpath}")
             batch.put_file(str(fpath), f"/datasets/v8_judge/{fname}")
 
+    def pull_preds(fnames: tuple[str, ...]) -> dict[str, list[dict]]:
+        pulled: dict[str, list[dict]] = {}
+        for fname in fnames:
+            data_bytes = b"".join(volume.read_file(f"results/v8_judge/{fname}"))
+            local_p = out_dir / fname
+            local_p.write_bytes(data_bytes)
+            pulled[fname] = [json.loads(ln) for ln in local_p.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        return pulled
+
     if mode == "plain_only":
-        print("2. Scoring plain Gemma 4 26B-A4B on val_200repos & test_external124_744...", flush=True)
-        res = score_plain_and_trained_judge.remote(score_plain=True, score_trained=False)
-        (out_dir / "plain_only_summary.json").write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
-        print(json.dumps(res, indent=2))
+        max_eval_s = min(MODAL_SCORE_TIMEOUT_SECONDS - 20, max_total_b200_s)
+        print(f"2. Scoring plain Gemma 4 26B-A4B (max_eval_seconds={max_eval_s}s)...", flush=True)
+        eval_res = score_plain_and_trained_judge.remote(
+            score_plain=True,
+            score_trained=False,
+            max_eval_seconds=max_eval_s,
+        )
+        pulled = pull_preds(("plain_val_200repos_preds.jsonl", "plain_ext124_744_preds.jsonl"))
+        eval_res["plain_only"] = {
+            "val_200repos": compute_classification_metrics(pulled["plain_val_200repos_preds.jsonl"]),
+            "test_external124_744": compute_classification_metrics(pulled["plain_ext124_744_preds.jsonl"]),
+            "external124_best_of_3": evaluate_external124_best_of_3(pulled["plain_ext124_744_preds.jsonl"]),
+        }
+        (out_dir / "plain_only_summary.json").write_text(json.dumps(eval_res, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(eval_res, indent=2))
         return
 
+    train_s = 0.0
     if mode == "all":
         print("2. Materializing HuggingFace DatasetDict on cheap CPU worker...", flush=True)
         prep_info = prepare_hf_dataset_on_cpu.remote()
         print("   CPU DatasetDict ready:", prep_info, flush=True)
 
-        print("3. Running Halo SFT Patch Judge LoRA training on 1 Modal B200...", flush=True)
-        train_receipt = train_patch_judge_sft.remote()
+        # Reserve at least 360s (~USD 0.65) of the USD ceiling for the co-served vLLM scoring pass.
+        max_train_s = min(MODAL_TRAIN_TIMEOUT_SECONDS - 60, max(300, max_total_b200_s - 360))
+        print(f"3. Running Halo SFT Patch Judge LoRA training on 1 Modal B200 (max_train_seconds={max_train_s}s)...", flush=True)
+        train_receipt = train_patch_judge_sft.remote(max_train_seconds=max_train_s)
         (out_dir / "judge_sft_receipt.json").write_text(json.dumps(train_receipt, indent=2) + "\n", encoding="utf-8")
         print("   SFT complete:", train_receipt, flush=True)
         served_dir = train_receipt["served_adapter_dir"]
+        train_s = float(train_receipt.get("train_b200_seconds") or 0.0)
     elif mode == "eval_only":
         served_dir = "/mnt/halo/checkpoints/sft-gemma4-26b-a4b-patch-judge-r16-served-a32"
     else:
         raise ValueError(f"Unknown mode {mode!r}; expected 'all', 'plain_only', or 'eval_only'.")
 
-    print("4. Co-serving plain Gemma + trained Patch Judge on 1 Modal B200 for paired evaluation...", flush=True)
+    rem_b200_s = max_total_b200_s - int(train_s)
+    if rem_b200_s < 240:
+        raise RuntimeError(
+            f"Remaining B200 budget {rem_b200_s}s under usd_cap=USD {usd_cap:.2f} after {train_s:.1f}s training is too small for vLLM scoring."
+        )
+    max_eval_s = min(MODAL_SCORE_TIMEOUT_SECONDS - 20, rem_b200_s)
+    print(
+        f"4. Co-serving plain Gemma + trained Patch Judge on 1 Modal B200 for paired evaluation (max_eval_seconds={max_eval_s}s)...",
+        flush=True,
+    )
     eval_res = score_plain_and_trained_judge.remote(
         served_adapter_dir=served_dir,
         score_plain=True,
         score_trained=True,
+        max_eval_seconds=max_eval_s,
     )
-    (out_dir / "patch_judge_gate_verdict.json").write_text(json.dumps(eval_res, indent=2) + "\n", encoding="utf-8")
 
-    # Pull back per-row prediction JSONLs from the Modal volume
-    for fname in (
-        "plain_val_200repos_preds.jsonl",
-        "plain_ext124_744_preds.jsonl",
-        "trained_val_200repos_preds.jsonl",
-        "trained_ext124_744_preds.jsonl",
-    ):
-        data_bytes = b"".join(volume.read_file(f"results/v8_judge/{fname}"))
-        (out_dir / fname).write_bytes(data_bytes)
+    # Pull back per-row prediction JSONLs immediately after B200 teardown and compute 5x5000 bootstrap gates on free local CPU
+    pulled = pull_preds(
+        (
+            "plain_val_200repos_preds.jsonl",
+            "plain_ext124_744_preds.jsonl",
+            "trained_val_200repos_preds.jsonl",
+            "trained_ext124_744_preds.jsonl",
+        )
+    )
+    print("5. Computing paired cluster-bootstrap 95% CIs and best-of-3 gates on free local CPU...", flush=True)
+    eval_s = float((eval_res.get("timings") or {}).get("total_eval_b200_seconds") or 0.0)
+    total_b200_s = round(train_s + eval_s, 2)
+    est_usd = round(total_b200_s * MODAL_B200_USD_PER_SECOND, 4)
+    eval_res["cost_receipt"] = {
+        "usd_cap": usd_cap,
+        "modal_train_timeout_seconds": MODAL_TRAIN_TIMEOUT_SECONDS,
+        "modal_score_timeout_seconds": MODAL_SCORE_TIMEOUT_SECONDS,
+        "train_b200_seconds": round(train_s, 2),
+        "eval_b200_seconds": round(eval_s, 2),
+        "total_b200_seconds": total_b200_s,
+        "estimated_usd_at_6p50_per_hr": est_usd,
+    }
+    eval_res["gate_verdict"] = evaluate_full_gate(
+        pulled["plain_val_200repos_preds.jsonl"],
+        pulled["trained_val_200repos_preds.jsonl"],
+        pulled["plain_ext124_744_preds.jsonl"],
+        pulled["trained_ext124_744_preds.jsonl"],
+    )
+    verdict_path = out_dir / "patch_judge_gate_verdict.json"
+    verdict_path.write_text(json.dumps(eval_res, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "judge_cost_receipt.json").write_text(json.dumps(eval_res["cost_receipt"], indent=2) + "\n", encoding="utf-8")
+    with volume.batch_upload(force=True) as batch:
+        batch.put_file(str(verdict_path), "/results/v8_judge/patch_judge_gate_verdict.json")
 
     print("\n=== PATCH JUDGE GATE VERDICT ===")
     print(json.dumps(eval_res, indent=2), flush=True)
