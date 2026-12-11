@@ -15,21 +15,26 @@ size_categories:
   - n<1K
 ---
 
-# Halo Gemma 4 `external124` Evaluation Bundle (124 Unseen-Repository Python SWE Tasks)
+# Halo Gemma 4 Unseen-Repository Evaluation Bundles (`fresh300` Blind Headline, `external124` Dev Transfer, & Docker-Free Patch Judge)
 
 > **White Circle Halo Competition Evaluation Dataset (`ft-gemma` track)**
 > - **Team lead:** `@JasonKrijgsman`
-> - **Manifest field:** `finetune.eval_data` (`JasonKrijgsman/halo-gemma4-external124-eval`)
-> - **Evaluation command:** `competition/eval_gemma4_external124.py` (delegating automatically on clean judge hosts to `competition/standalone_swe_runner.py` with `token=False` and `--network none` Docker sandboxes)
+> - **Manifest field:** `finetune.eval_data`
+> - **Evaluation commands:** `competition/eval_gemma4_external124.py` (hermetic `--network none` two-container SWE agent runner supporting both `fresh300` and `external124`) and `competition/eval_gemma4_patch_judge.py` (Docker-free 1-token Patch Judge scorer)
 
 ---
 
 ## 1. Benchmark Overview
 
-This repository holds the self-contained, offline-executable **124-task unseen-repository Python software engineering evaluation bundle** (`tasks.unseen-repositories.jsonl`) referenced in `competition/submission.yaml` and `competition/SUBMISSION.md` for the **White Circle Halo Competition**.
+This release packages our self-contained, offline-executable **unseen-repository Python software engineering evaluation bundles** referenced in `competition/submission.yaml` and `competition/SUBMISSION.md` for the **White Circle Halo Competition**:
 
-- **124 tasks across 15 permissively licensed open-source Python repositories** (MIT / BSD / Apache-2.0 / ISC).
-- **Strict zero overlap (`0` shared tasks and `0` shared repositories)** with our Stage-1 SFT dataset (`746` rows across `493` repositories), Stage-2 `OfflineGRPO` rollout corpus (`600` situations / `4,800` branches), Step C held-out short-rollout set (`120` situations), `270`-task practice set (`dev60 + solvable210`), and pre-registered `fresh300` set.
+1. **Headline Blind `fresh300_seed20261210` (`300` tasks across `300` distinct unseen OSI-permissive Python repositories, 1 task/repo, SHA-256 `c5478b0b77d686b3c0bd2b9a7b4894a6bbdc6c54a8e55522ff7a057853a5210d`):**
+   - Two-seed paired mean: Plain `google/gemma-4-26B-A4B-it` **`49.5 / 300` (`16.50%`)** -> Submitted `wcmax-a6` **`58.0 / 300` (`19.33%`, `+8.5` tasks/run, `+17.2%` relative gain, empty patches `69.0 -> 41.0`, exact paired sign-flip `p = 0.00907`, `0 / 1,200` software errors).**
+2. **Development Transfer `external124` (`124` tasks across `15` OSI-permissive Python repositories, SHA-256 `a0059fc33a5d981f48035e1d84fe569327b9116c93a481bd26436f2602bc7679`):**
+   - Three-seed mean: Plain **`17.00 / 124` (`14, 18, 19`)** -> `wcmax-a6` **`18.67 / 124` (`18, 18, 20`)** (`26.00 / 124` Best-of-3 with our trained Gemma Patch Judge; `0 / 744` software errors).
+3. **Docker-Free Patch Judge Test Splits (`val_200repos.jsonl` `1,533` patches across `200` unseen repos; `test_external124_744.jsonl` `744` patches):**
+   - Scored anywhere a single GPU loads vLLM without Docker (`AUROC 0.5486 -> 0.7782` on `val_200repos`; `0.7017 -> 0.8816` on `external124`).
+- **Strict zero overlap (`0` shared tasks and `0` shared repositories)** with our Stage-1 SFT dataset (`746` rows across `493` repositories), Stage-2 `OfflineGRPO` rollout corpus (`600` situations / `4,800` branches), Stage-3 Patch Judge training split (`7,668` rows across `1,456` repositories), Step C held-out short-rollout set (`120` situations), and `270`-task practice set (`dev60 + solvable210`).
 - **100% hermetic Container A / Container B execution:** Every repository git snapshot (`.tgz`) and Python 3.13 wheel dependency (`.whl`) is bundled inside this repository so both agent execution (`Container A`) and sealed grading (`Container B`) run inside `docker run --network none` with zero internet or PyPI access.
 
 ---

@@ -45,7 +45,16 @@ We instrumented an in-container 10-second Prometheus `/metrics` scraper (`_sampl
 | End-to-end wall time per `960` graded 3-call branches | `3,068.8 s` (`5,114.6 s` for `1,600`) | **`887.9 s`** (`wcmax-a6`), **`936.6 s`** (`pol_a32`), **`999.0 s`** (`unpol_a16`) | **`3.46x` faster end-to-end branch grading** |
 | Modal B200 billed cost | `USD 0.0285` / situation (`1,600` branches) | **`USD 9.45` total for `4,608` graded branches (`576` situations across 5 models)** | **`USD 0.01641` / situation (`USD 0.00205` / branch)** |
 
-In a single `4,867.5 s` (`81.1`-minute) B200 session (`stepc_heldout_120/modal_rollouts.log:1144`, `STATE_LEDGER.md` Section 3), one Modal B200 concurrently served all 5 models (`wcmax-a6`, `pol_a16`, `pol_a32`, `unpol_a16`, `unpol_a32`) and graded **`4,608` multi-step Docker-verified SWE branches** for **`USD 9.45`** (`pol_a32`: `774 -> 807 / 960` passes, `+3.44 pp`, two-sided sign-test `p = 0.0186`; no-edit branches cut by one third `108 -> 72`, `p = 0.00031`).
+In a single `4,867.5 s` (`81.1`-minute) B200 session (`stepc_heldout_120/modal_rollouts.log:1144`, `STATE_LEDGER.md` Section 3), one Modal B200 concurrently served all 5 models (`wcmax-a6`, `pol_a16`, `pol_a32`, `unpol_a16`, `unpol_a32`) and graded **`4,608` multi-step Docker-verified SWE branches** for **`USD 9.45`** (`pol_a32`: `774 -> 807 / 960` passes, `+3.44 pp`, two-sided sign-test `p = 0.0186`; no-edit branches cut by one third `108 -> 72`, `p = 0.00031`). Subsequent `100%` White Circle scoring across all `4,608` branches (`STATE_LEDGER.md` Section 8) audited `95 / 960` (`9.90%`) flagged on `parent` (`83 / 774 = 10.72%` of passes), `88 / 960` (`9.17%`) on `pol_a16`, `89 / 960` (`9.27%`) on `unpol_a16`, `92 / 960` (`9.58%`) on `pol_a32` (`77 / 807 = 9.54%` of passes), and `82 / 768` (`10.68%`) on `unpol_a32` (`70 / 658 = 10.64%` of passes).
+
+---
+
+### 3. Co-Served Modal B200 1-Token Patch Judge Pipeline: Halo SFT + 4-Way Evaluation (`4,554` Prompts) for USD 4.14
+
+To build and verify a Docker-free patch verifier (`competition/modal_patch_judge.py` + `competition/eval_gemma4_patch_judge.py`) at minimum GPU cost:
+1. **CPU-First `DatasetDict` Staging (`0` GPU Seconds):** `prepare_hf_dataset_on_cpu()` materializes the `7,668`-row (`< 4,000`-token) pure-Gemma training set and `1,533`-row (`200`-repo) held-out validation set onto `/mnt/halo` using a 4-CPU container before booting any B200.
+2. **Single-Pass Halo SFT (`1,584.93 s` on `1x B200`):** Runs unmodified `scripts/training/sft.py` (`competition/configs/sft-gemma4-26b-a4b-patch-judge-lora.yaml`, rank-16 LoRA, `checkpoint-480`).
+3. **Co-Located Loopback Multi-LoRA 1-Token Scoring (`290.02 s` total B200 time, `0` WAN Tunnel Latency):** Instead of streaming `4,554` prompts across a transatlantic TLS tunnel, `score_patch_judge_on_b200` boots `vllm serve` (`--max-model-len 4096 --enable-lora`) and executes `eval_gemma4_patch_judge.py` inside the **same B200 container over `http://127.0.0.1:8000/v1/completions`** (`max_tokens=1`, `logprobs=20`), scoring all `2,277` test rows (`val_200repos` + `test_external124_744`) on plain `google/gemma-4-26B-A4B-it` in **`22.72 s`** and on the trained LoRA judge in **`33.11 s`** (**`81.6 prompts/s`** active throughput) for a total verified Modal charge of **`USD 4.1423`** (`AUROC 0.5486 -> 0.7782` on `200` unseen repos; `0.7017 -> 0.8816` on `external124`; `26.00 / 124` Best-of-3 on `wcmax-a6`).
 
 ---
 

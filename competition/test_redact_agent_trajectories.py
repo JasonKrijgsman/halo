@@ -406,3 +406,88 @@ def test_end_to_end_quarantine_pipeline_and_post_verification(tmp_path: Path) ->
     failed_check = verify_redacted_directory(quarantine_out)
     assert failed_check["all_zero_violations"] is False
     assert failed_check["violation_totals"]["phone_hits"] >= 1
+
+
+def test_url_encoded_file_uris_and_msys_paths_and_quoted_mcp_and_base64_media(tmp_path: Path) -> None:
+    # 1. URL-encoded `file:///c%3A/Users/...` & MSYS2 `/c/Users/...`
+    assert is_allowed_filesystem_path("file:///c%3A/Users/synthetic_user/CodingProjects/halo-competition/foo.py") is True
+    assert is_allowed_filesystem_path("file:///c%3A/Users/synthetic_user/CodingProjects/OtherClient") is False
+    assert is_allowed_filesystem_path("/c/Users/synthetic_user/CodingProjects/halo-competition/bar.py") is True
+    assert is_allowed_filesystem_path("/c/Users/synthetic_user/AppData/Local/Temp/claude/s/123") is False
+    assert is_allowed_filesystem_path("/s/halo-data/STATE_LEDGER.md") is True
+
+    assert find_allowlist_violations('["file:///c%3A/Users/synthetic_user/CodingProjects/OtherClient"]')
+    assert find_allowlist_violations("cd /c/Users/synthetic_user/AppData/Local/Temp/claude")
+
+    stats = RedactionStats()
+    scrubbed_paths = scrub_pii_and_secrets(
+        "Allowed: file:///c%3A/Users/synthetic_user/CodingProjects/halo-competition and /c/Users/synthetic_user/CodingProjects/halo-competition "
+        "JWT: https://example.org/callback?token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturePart123 "
+        "Firecrawl: fc-AbCdEfGhIjKlMnOpQrStUv12 "
+        "ModalImg: https://modal.com/images/synthetic_user/main",
+        stats,
+    )
+    assert "synthetic_user" not in scrubbed_paths
+    assert "eyJhbGci" not in scrubbed_paths
+    assert "fc-AbCd" not in scrubbed_paths
+    assert "modal.com/images" not in scrubbed_paths
+    assert "file:///<USER_HOME>/CodingProjects/halo-competition" in scrubbed_paths
+    assert "<MSYS_USER_HOME>/CodingProjects/halo-competition" in scrubbed_paths
+
+    # 2. Antigravity JSON-quoted `"ServerName": "\"chrome-devtools\""` and `"TypeName": "\"browser\""`
+    agy_rows = [
+        {
+            "type": "PLANNER_RESPONSE",
+            "step_index": 1,
+            "source": "MODEL",
+            "content": "",
+            "tool_calls": [
+                {
+                    "name": "call_mcp_tool",
+                    "args": {"ServerName": '"chrome-devtools"', "ToolName": '"click"', "Arguments": "{}"},
+                },
+                {
+                    "name": "invoke_subagent",
+                    "args": {"TypeName": '"browser"', "Role": '"Web Checker"', "Prompt": '"Check inbox"'},
+                },
+            ],
+        },
+        {"type": "GENERIC", "step_index": 2, "source": "MODEL", "content": "DOM snapshot with private session"},
+        {"type": "GENERIC", "step_index": 3, "source": "MODEL", "content": "Browser subagent reply"},
+    ]
+    red_agy = redact_antigravity_transcript_rows(agy_rows)
+    assert red_agy[0]["tool_calls"][0]["args"] == {"redacted": REDACTED_NON_PROJECT}
+    assert red_agy[0]["tool_calls"][1]["args"] == {"redacted": REDACTED_NON_PROJECT}
+    assert red_agy[1]["content"] == REDACTED_NON_PROJECT
+    assert red_agy[2]["content"] == REDACTED_NON_PROJECT
+
+    # 3. Claude raw base64 `image` pasted screenshot block + skipping 0-turn `journal.jsonl`
+    fake_png_b64 = "iVBORw0KGgo" + ("A" * 120)
+    claude_dir = tmp_path / "claude_p"
+    wf_dir = claude_dir / "sess" / "subagents" / "workflows" / "wf_1"
+    wf_dir.mkdir(parents=True)
+    (wf_dir / "journal.jsonl").write_text(json.dumps({"type": "launched"}) + "\n", encoding="utf-8")
+    (claude_dir / "desktop.jsonl").write_text(
+        json.dumps(
+            {
+                "type": "user",
+                "message": {
+                    "role": "user",
+                    "content": [
+                        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": fake_png_b64}},
+                        {"type": "text", "text": "Inspect S:\\halo-data\\STATE_LEDGER.md"},
+                    ],
+                },
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    q_dir = tmp_path / "q_out"
+    q_stats, q_ver = run_quarantine_pipeline(claude_dir=claude_dir, antigravity_transcripts=[], out_dir=q_dir)
+    assert q_stats.files_processed == 1  # `journal.jsonl` skipped
+    assert q_ver["all_zero_violations"] is True
+    assert q_ver["violation_totals"]["base64_media_hits"] == 0
+    written = (q_dir / "claude_session_01.jsonl").read_text(encoding="utf-8")
+    assert "iVBORw0KGgo" not in written
+

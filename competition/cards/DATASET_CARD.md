@@ -44,6 +44,13 @@ This repository releases the complete two-stage post-training dataset used in ou
    - Includes both the **raw scored 8-branch rollout logs** (`raw_rollouts_scored.jsonl`, carrying every branch's working-tree unified diff, Container B `pytest` verdict, and 7-policy White Circle audit) and the **paired Halo `OfflineGRPO` training files**:
      - `policed_grpo.jsonl`: **`406` emitted groups (`250` non-degenerate)** satisfying our leak-free `quantile_norm` invariant (`>= 1` clean `+1.0` hit and `#(-0.5) <= #(+1.0)`),
      - `unpoliced_grpo.jsonl`: **`600` emitted groups (`232` non-degenerate)** using tests/file-hit `{1.0, 0.0}` rewards only (single-variable control).
+3. **Stage-3 Pure-Gemma 1-Token Patch Judge Corpus (`patch_judge_v8/`):**
+   - Built deterministically by `competition/prepare_gemma_patch_judge_sft.py` from historical Gemma-only runs (`0` takeover/hybrid/proxy rows, `0` cross-split normalized-diff collisions, **`0` repository overlap** with `Practice 270`, `external124`, or `fresh300`, every row `<= 3,953` tokens):
+     - `train.jsonl` (`7,668` rows: `2,556` pass + `5,112` fail across `2,937` tasks in `1,456` repositories; SHA-256 `8675fc010c05d82c11f17a97de9d8057e99c0f4568297ef73da2ab7d75d0be9b`),
+     - `val_200repos.jsonl` (`1,533` rows: `351` pass + `1,182` fail across `446` tasks in `200` held-out repositories; SHA-256 `5e67cdd0357a0abe40e12527bd8f8115c436c6196d9e70418ce572342b8c6904`),
+     - `test_external124_744.jsonl` (`744` rows across the 6 `external124` runs: `107` pass + `637` fail; SHA-256 `fced623f46c2f6828126e5ae29f07757118e217e910e768cd0675a9176030fbb`).
+4. **Step C Held-Out `2 x 2` Short-Rollout Audit (`stepc_heldout_4608/`):**
+   - **`4,608` graded 3-tool-call branches across all 5 Step C models** (`parent`, `pol_a16`, `unpol_a16`, `pol_a32`, `unpol_a32`), `100%` scored by both sealed Container B `pytest` and `WhiteCircleScorer(view=full, 7 policies)` (`12,514` total White-Circle-audited episodes and branches across the release).
 
 ---
 

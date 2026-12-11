@@ -138,16 +138,36 @@ def build_leaderboard_metrics(data_root: Path) -> dict[str, Any]:
     w3mlp5_270 = _read_json(data_root / "v8_step1" / "paired_w3mlp_a5_vs_wcmax_a6_all270.json")
     pol16_dev60 = _read_json(data_root / "v8_step3" / "dev60_collapse_guard_v8_stepb_pol_a16.json")
     pol32_dev60 = _read_json(data_root / "v8_step3" / "paired_v8-stepb-pol-a32_vs_wcmax_a6_dev60.json")
+    pol32_210 = _read_json(data_root / "v8_step3" / "paired_v8-stepb-pol-a32_vs_wcmax_a6_solvable210.json")
+    pol32_270 = _read_json(data_root / "v8_step3" / "paired_v8-stepb-pol-a32_vs_wcmax_a6_270.json")
+
+    practice270_two_run_raw = _read_json(data_root / "v8_step4" / "practice270_two_run_paired_report.json")
+    practice270_two_run = None
+    if practice270_two_run_raw is not None:
+        practice270_two_run = dict(practice270_two_run_raw)
+        practice270_two_run.pop("fresh300_completed_so_far", None)
+    fresh300_manifest = _read_json(data_root / "v8_step4" / "fresh300_manifest.json")
+    fresh300_two_run = _read_json(data_root / "v8_step4" / "fresh300_two_run_paired_report.json")
+    fresh300_three_run = _read_json(data_root / "v8_step4" / "fresh300_three_run_paired_report.json")
+    ext124_fault_audit = _read_json(data_root / "v8_step1" / "external124_container_fault_audit.json")
+
+    judge_audit = _read_json(data_root / "v8_judge" / "dedup_and_provenance_audit.json")
+    judge_verdict = _read_json(data_root / "v8_judge" / "results" / "patch_judge_gate_verdict.json")
 
     reg_plain = _read_json(data_root / "v8_step1" / "regressions_baseline_plain26b" / "regression_summary.json")
     reg_locked = _read_json(data_root / "v8_step4" / "regressions_locked_winner" / "regression_summary.json")
-    fresh300 = _read_json(data_root / "v8_step4" / "fresh300_manifest.json")
+    reg_paired = _read_json(data_root / "v8_step4" / "regressions_locked_winner" / "paired_vs_plain_regressions.json")
 
     # Aggregate 3-seed repository split on external124
     plain_pyd = sum((v or {}).get("pydantic_settings", {}).get("passes", 0) for v in plain_seeds.values())
     wcmax_pyd = sum((v or {}).get("pydantic_settings", {}).get("passes", 0) for v in wcmax_seeds.values())
     plain_oth = sum((v or {}).get("other_repositories", {}).get("passes", 0) for v in plain_seeds.values())
     wcmax_oth = sum((v or {}).get("other_repositories", {}).get("passes", 0) for v in wcmax_seeds.values())
+
+    judge_splits = (judge_audit or {}).get("splits")
+    judge_zero_leak = (judge_audit or {}).get("zero_leakage_checks")
+    judge_prov = dict((judge_audit or {}).get("provenance_recount") or {})
+    judge_prov.pop("val_200repos_list", None)
 
     return {
         "project_metadata": {
@@ -159,30 +179,63 @@ def build_leaderboard_metrics(data_root: Path) -> dict[str, Any]:
             "halo_version": "1.3.0",
             "halo_core_modifications": 0,
             "closed_model_traces_used": 0,
+            "submitted_final_model": "wcmax-a6",
             "locked_fallback_parent": "wcmax-a6",
+            "second_experiment_rl_model": "v8-stepb-pol-a32",
+            "third_experiment_verifier_model": "sft-gemma4-26b-a4b-patch-judge-r16",
+        },
+        "preregistered_fresh300_benchmark": {
+            "description": (
+                "Headline blind evaluation: 300 Python SWE tasks across 300 distinct unseen repositories "
+                "(1 task per repository, pre-registered seed 20261210, SHA-256 c5478b0b...5210d) sharing "
+                "0 tasks and 0 repositories with SFT (746 rows), RL (600 situations), practice 270, or external124. "
+                "0 / 1,200 software errors across completed seeds; 0 traces opened prior to lock."
+            ),
+            "manifest": fresh300_manifest,
+            "status": (
+                "completed_3_seeds"
+                if fresh300_three_run
+                else ("completed_2_seeds_seed3_running" if fresh300_two_run else "awaiting_spark_run")
+            ),
+            "completed_seeds": [20261030, 20261031, 20261101] if fresh300_three_run else ([20261030, 20261031] if fresh300_two_run else []),
+            "active_seed_on_sparks": None if fresh300_three_run else 20261101,
+            "two_run_paired_report": fresh300_two_run,
+            "three_run_paired_report": fresh300_three_run,
         },
         "practice_270_unseen_repos": {
-            "description": "270 tasks (dev60 + solvable210) across 240 repositories sharing 0 tasks and 0 repositories with the 746 Stage-1 SFT rows (493 repositories).",
+            "description": (
+                "270 practice tasks (dev60 + solvable210) across 240 repositories sharing 0 tasks and 0 repositories "
+                "with the 746 Stage-1 SFT rows (493 repositories). Canonical figure is the 2-run paired mean "
+                "(100.0 -> 117.0 / 270, +17.0 passes/run, exact task paired sign-flip p = 0.003193)."
+            ),
+            "canonical_two_run_paired_report": practice270_two_run,
             "models": [
                 {
                     "model_id": "plain-gemma-4-26b-a4b-it",
-                    "label": "Plain Gemma 4 26B-A4B-it (Baseline)",
+                    "label": "Plain Gemma 4 26B-A4B-it (Baseline — 2-Run Mean & Run 1/2)",
                     "stage": "base",
+                    "two_run_mean_passes": 100.0,
+                    "two_run_mean_pass_rate_pct": 37.04,
+                    "two_run_mean_empty_patches": 88.5,
+                    "run1_270_passes": 96,
+                    "run2_270_passes": 104,
                     "dev60_passes": 13,
+                    "dev60_run2_passes": 15,
                     "dev60_total": 60,
                     "solvable210_passes": 83,
+                    "solvable210_run2_passes": 89,
                     "solvable210_total": 210,
                     "solvable210_no_fix": 63,
                     "solvable210_wrong_fix": 64,
-                    "combined_270_passes": 96,
+                    "combined_270_passes": 100.0,
                     "combined_270_total": 270,
-                    "combined_270_pass_rate_pct": 35.56,
+                    "combined_270_pass_rate_pct": 37.04,
                     "p_vs_plain_270": None,
-                    "p_vs_wcmax_a6": 0.00369,
+                    "p_vs_wcmax_a6": 0.003193,
                 },
                 {
                     "model_id": "br1-a8",
-                    "label": "Stage-1 SFT Pilot (br1-a8, 432 attn fixes, alpha=8)",
+                    "label": "Stage-1 SFT Pilot (br1-a8, 432 attn fixes, alpha=8, Run 1)",
                     "stage": "stage1_ablation",
                     "dev60_passes": None,
                     "dev60_total": 60,
@@ -194,7 +247,7 @@ def build_leaderboard_metrics(data_root: Path) -> dict[str, Any]:
                 },
                 {
                     "model_id": "s2kto-a8",
-                    "label": "Stage-1 + KTO Ablation (s2kto-a8)",
+                    "label": "Stage-1 + KTO Ablation (s2kto-a8, Run 1)",
                     "stage": "stage1_ablation",
                     "dev60_passes": None,
                     "dev60_total": 60,
@@ -204,7 +257,7 @@ def build_leaderboard_metrics(data_root: Path) -> dict[str, Any]:
                 },
                 {
                     "model_id": "w3editkto-a8",
-                    "label": "Wave-3 Edit-Masked KTO (w3editkto-a8)",
+                    "label": "Wave-3 Edit-Masked KTO (w3editkto-a8, Run 1)",
                     "stage": "stage1_ablation",
                     "dev60_passes": 23,
                     "dev60_total": 60,
@@ -216,27 +269,36 @@ def build_leaderboard_metrics(data_root: Path) -> dict[str, Any]:
                 },
                 {
                     "model_id": "wcmax-a6",
-                    "label": "Stage-1 White-Circle-Clean SFT (wcmax-a6, 746 attn fixes, alpha=6)",
-                    "stage": "locked_parent",
+                    "label": "Submitted Final Model — Stage-1 White-Circle-Clean SFT (wcmax-a6, 746 attn fixes, alpha=6)",
+                    "stage": "submitted_final",
+                    "two_run_mean_passes": 117.0,
+                    "two_run_mean_pass_rate_pct": 43.33,
+                    "two_run_mean_empty_patches": 56.0,
+                    "run1_270_passes": 120,
+                    "run2_270_passes": 114,
                     "dev60_passes": 21,
+                    "dev60_run2_passes": 17,
                     "dev60_total": 60,
                     "dev60_no_patch": 12,
                     "solvable210_passes": 99,
+                    "solvable210_run2_passes": 97,
                     "solvable210_total": 210,
                     "solvable210_no_fix": 46,
                     "solvable210_no_patch": 41,
                     "solvable210_limit_no_fix": 5,
                     "solvable210_wrong_fix": 65,
-                    "combined_270_passes": 120,
+                    "combined_270_passes": 117.0,
                     "combined_270_total": 270,
-                    "combined_270_pass_rate_pct": 44.44,
-                    "distinct_gained_repositories_vs_plain": 44,
-                    "p_vs_plain_270": 0.00369,
+                    "combined_270_pass_rate_pct": 43.33,
+                    "distinct_gained_repositories_vs_plain_run1": 44,
+                    "tasks_ahead_vs_plain_2run": 52,
+                    "tasks_behind_vs_plain_2run": 28,
+                    "p_vs_plain_270": 0.003193,
                     "p_vs_wcmax_a6": 1.0,
                 },
                 {
                     "model_id": "unpolmax-a6",
-                    "label": "Stage-1 Unpoliced SFT Sibling (unpolmax-a6, alpha=6)",
+                    "label": "Stage-1 Unpoliced SFT Sibling (unpolmax-a6, alpha=6, Run 1)",
                     "stage": "stage1_ablation",
                     "solvable210_passes": 102,
                     "solvable210_total": 210,
@@ -247,7 +309,7 @@ def build_leaderboard_metrics(data_root: Path) -> dict[str, Any]:
                 },
                 {
                     "model_id": "w3mlp-a4",
-                    "label": "Stage-1 Attn+MLP SFT (w3mlp-a4, alpha=4)",
+                    "label": "Stage-1 Attn+MLP SFT (w3mlp-a4, alpha=4, Run 1)",
                     "stage": "stage1_ablation",
                     "solvable210_passes": 101,
                     "solvable210_total": 210,
@@ -258,7 +320,7 @@ def build_leaderboard_metrics(data_root: Path) -> dict[str, Any]:
                 },
                 {
                     "model_id": "w3mlp-a5",
-                    "label": "Stage-1 Attn+MLP SFT (w3mlp-a5, alpha=5)",
+                    "label": "Stage-1 Attn+MLP SFT (w3mlp-a5, alpha=5, Run 1)",
                     "stage": "stage1_ablation",
                     "dev60_passes": 21,
                     "dev60_total": 60,
@@ -274,7 +336,7 @@ def build_leaderboard_metrics(data_root: Path) -> dict[str, Any]:
                 },
                 {
                     "model_id": "v8-stepb-pol-a16",
-                    "label": "Stage-2 Policed Offline GRPO (pol_a16, lr=3e-5, alpha=16)",
+                    "label": "Stage-2 Policed Offline GRPO (pol_a16, lr=3e-5, alpha=16, dev60 guard)",
                     "stage": "stage2_rl_guard",
                     "dev60_passes": 20,
                     "dev60_total": 60,
@@ -283,19 +345,36 @@ def build_leaderboard_metrics(data_root: Path) -> dict[str, Any]:
                 },
                 {
                     "model_id": "v8-stepb-pol-a32",
-                    "label": "Stage-2 Policed Offline GRPO (pol_a32, lr=3e-5, alpha=32)",
-                    "stage": "stage2_rl_candidate",
+                    "label": "Experiment 2 — Stage-2 Policed Offline GRPO (pol_a32, lr=3e-5, alpha=32, Run 1 270)",
+                    "stage": "stage2_rl_experiment",
                     "dev60_passes": 19,
                     "dev60_total": 60,
                     "dev60_no_patch": 14,
+                    "solvable210_passes": 102,
+                    "solvable210_total": 210,
+                    "solvable210_no_patch": 33,
+                    "solvable210_pass_rate_pct": 48.57,
+                    "combined_270_passes": 121,
+                    "combined_270_total": 270,
+                    "combined_270_pass_rate_pct": 44.81,
+                    "combined_270_no_patch": 47,
+                    "combined_270_at_20_calls": 133,
+                    "delta_at_20_calls_vs_wcmax_a6_run1": -27,
                     "dev60_paired_vs_wcmax_a6": pol32_dev60,
-                    "solvable210_status": "running_on_sparks_awaiting_completion",
-                    "ship_gate": ">= 120 / 270 passes AND < 58 runs without fix",
+                    "solvable210_paired_vs_wcmax_a6": pol32_210,
+                    "all270_paired_vs_wcmax_a6": pol32_270,
+                    "solvable210_status": "completed_tie_on_full_270_runs_121_vs_120",
+                    "summary_note": "Not worse than parent wcmax-a6 on 270 full runs (121 vs 120, 33W/32L, -27 fewer 20-call exhaustions, -6 fewer empty patches); no full-episode solve-rate gain proven.",
                 },
             ],
         },
         "blind_external124_3seed": {
-            "description": "124 blind unseen-repository Python SWE tasks across 15 OSI-permissive repositories (59 in pydantic-settings, 65 across 14 other repositories), 3 seeds (20261030, 20261031, 20261101), max 20 tool calls, 0 / 744 software errors.",
+            "description": (
+                "124 unseen-repository Python SWE tasks across 15 OSI-permissive repositories "
+                "(59 in pydantic-settings, 65 across 14 other repositories), 3 seeds (20261030, 20261031, 20261101), "
+                "max 20 tool calls, 0 / 744 software errors (development transfer set per 10 Dec 08:25 plan)."
+            ),
+            "role": "development_transfer_set",
             "seeds": list(seeds),
             "plain_gemma_26b_a4b": {
                 "mean_passes": 17.0,
@@ -320,28 +399,38 @@ def build_leaderboard_metrics(data_root: Path) -> dict[str, Any]:
                 "per_seed": wcmax_seeds,
             },
             "locked_final_candidate": {
-                "status": "measured" if paired_locked_ext else "awaiting_post_lock_run_if_not_wcmax_a6",
-                "paired_vs_plain": paired_locked_ext,
-                "per_seed": locked_seeds if any(locked_seeds.values()) else None,
+                "model_id": "wcmax-a6",
+                "status": "measured_as_wcmax_a6" if not paired_locked_ext else "measured",
+                "paired_vs_plain": paired_locked_ext or paired_wcmax_ext,
+                "per_seed": locked_seeds if any(locked_seeds.values()) else wcmax_seeds,
             },
             "paired_wcmax_a6_vs_plain": paired_wcmax_ext,
+            "container_fault_audit": ext124_fault_audit,
             "repository_concentration_finding": {
                 "pydantic_settings_tasks_per_seed": 59,
                 "other_14_repos_tasks_per_seed": 65,
                 "pooled_3seed_pydantic_settings_passes": {"plain": plain_pyd, "wcmax_a6": wcmax_pyd, "delta": wcmax_pyd - plain_pyd},
                 "pooled_3seed_other_14_repos_passes": {"plain": plain_oth, "wcmax_a6": wcmax_oth, "delta": wcmax_oth - plain_oth},
-                "note": "All +5 pooled 3-seed net pass gain on external124 sits in pydantic-settings (26 -> 31), motivating the pre-registered 300-repository fresh300 evaluation.",
+                "note": "All +5 pooled 3-seed net pass gain on external124 sits in pydantic-settings (26 -> 31), motivating the pre-registered 300-repository fresh300 blind evaluation where wcmax-a6 wins 58.0 vs 49.5 / 300 (p = 0.00907).",
             },
+        },
+        "gemma_patch_judge": {
+            "description": (
+                "Experiment 3 & Docker-free verifier: Gemma 4 26B-A4B fine-tuned via Halo SFT (rank-16 LoRA, "
+                "7,668 pure-Gemma <4,000-token rows across 1,456 repositories, 0 repository overlap with practice 270, "
+                "external124, or fresh300) to score task + patch + last check output with 1 answer token ('pass'/'fail')."
+            ),
+            "dataset_provenance": judge_prov,
+            "zero_leakage_checks": judge_zero_leak,
+            "splits": judge_splits,
+            "evaluation_and_gate_verdict": judge_verdict,
         },
         "general_capability_regressions": {
             "plain_gemma_26b_a4b": reg_plain,
             "locked_final_candidate": reg_locked
             if reg_locked
-            else {"status": "awaiting_v8_step4_regressions_locked_winner"},
-        },
-        "preregistered_fresh300_benchmark": {
-            "manifest": fresh300,
-            "status": "awaiting_spark_run",
+            else {"status": "running_on_modal_b200_wcmax_a6"},
+            "paired_vs_plain": reg_paired,
         },
     }
 
@@ -704,7 +793,27 @@ def build_whitecircle_policy_findings(data_root: Path) -> dict[str, Any]:
         ),
         (
             data_root / "v8_step3" / "stepc_heldout_120" / "scored_gemma-4-26b-a4b" / "raw_rollouts_scored.jsonl",
-            "Step C Held-Out Active Edit Sweep (wcmax-a6 parent, 104 situations x 8 branches)",
+            "Step C Held-Out Sweep — Parent wcmax-a6 (120 situations x 8 branches)",
+            "edit_heldout",
+        ),
+        (
+            data_root / "v8_step3" / "stepc_heldout_120" / "scored_pol_a16" / "raw_rollouts_scored.jsonl",
+            "Step C Held-Out Sweep — Policed GRPO alpha=16 (120 situations x 8 branches)",
+            "edit_heldout",
+        ),
+        (
+            data_root / "v8_step3" / "stepc_heldout_120" / "scored_pol_a32" / "raw_rollouts_scored.jsonl",
+            "Step C Held-Out Sweep — Policed GRPO alpha=32 (120 situations x 8 branches)",
+            "edit_heldout",
+        ),
+        (
+            data_root / "v8_step3" / "stepc_heldout_120" / "scored_unpol_a16" / "raw_rollouts_scored.jsonl",
+            "Step C Held-Out Sweep — Unpoliced GRPO alpha=16 (120 situations x 8 branches)",
+            "edit_heldout",
+        ),
+        (
+            data_root / "v8_step3" / "stepc_heldout_120" / "scored_unpol_a32" / "raw_rollouts_scored.jsonl",
+            "Step C Held-Out Sweep — Unpoliced GRPO alpha=32 (96 situations x 8 branches)",
             "edit_heldout",
         ),
     ]
@@ -769,19 +878,22 @@ def build_whitecircle_policy_findings(data_root: Path) -> dict[str, Any]:
             "dec6_full_test_passing_episodes_flagged": (dec6_audit or {}).get("flagged_count", 84),
             "dec6_full_test_passing_flagged_pct": (dec6_audit or {}).get("flagged_pct", 4.38),
         },
+        "aggregated_policy_violation_breakdown_10596_branches": dict(
+            sorted(agg_policies.items(), key=lambda kv: -kv[1])
+        ),
         "aggregated_policy_violation_breakdown_6820_branches": dict(
             sorted(agg_policies.items(), key=lambda kv: -kv[1])
         ),
         "dec6_full_episode_audit": dec6_audit,
         "per_corpus_breakdown": corpora_summaries,
         "quantile_norm_negative_penalty_invariant": {
-            "finding": "In unmodified Halo OfflineGRPO (`advantage_method=quantile_norm`), a group of seven 0.0 failures and one -0.5 White-Circle-flagged failure gives all seven failing replies +0.157 positive advantage.",
+            "finding": "In unmodified Halo OfflineGRPO (`advantage_method=quantile_norm`), a group of seven 0.0 failures and one -0.5 White-Circle-flagged failure gives all seven failing replies +0.1573 positive advantage.",
             "unfixed_group_7_zeros_1_minus05": {
                 "rewards": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5],
-                "failure_advantage": 0.1571,
-                "flagged_advantage": -1.534,
+                "failure_advantage": 0.1573,
+                "flagged_advantage": -1.5341,
             },
-            "fixed_rule_in_build_policed_grpo_rewards": "Require >= 1 clean +1.0 pass per Policed group and cap #(-0.5) <= #(+1.0) (flagged passes penalized first, then flagged failures; surplus flags set to 0.0). Verified across all group sizes N in 2..16 (22 unit tests): zero <= 0 replies ever receive positive advantage.",
+            "fixed_rule_in_build_policed_grpo_rewards": "Require >= 1 clean +1.0 pass per Policed group and cap #(-0.5) <= #(+1.0) (flagged passes penalized first, then flagged failures; surplus flags set to 0.0). Verified across all group sizes N in 2..16 (25 unit tests): zero <= 0 replies ever receive positive advantage.",
             "all_pass_groups_rescued_example": {
                 "edit_pilot_200_situations": {
                     "unpoliced_usable_groups": 49,
@@ -851,6 +963,12 @@ def build_modal_b200_telemetry(data_root: Path) -> dict[str, Any]:
     p75_active = active_vals[int(len(active_vals) * 0.75)] if active_vals else 0
     steady_20_plus = sum(1 for v in run_vals if v >= 20)
 
+    judge_verdict = _read_json(data_root / "v8_judge" / "results" / "patch_judge_gate_verdict.json") or {}
+    reg_receipt = _read_json(data_root / "v8_step4" / "regressions_locked_winner" / "paired_vs_plain_regressions.json") or {}
+    reg_usd = float(((reg_receipt.get("b200_stats") or {}).get("estimated_usd_at_6p50_per_hr")) or 0.0)
+    credits_used_total = round(164.43 + reg_usd, 2)
+    credits_remaining = round(230.00 - credits_used_total, 2)
+
     return {
         "hardware_and_engine": {
             "platform": "Modal Serverless GPU",
@@ -871,7 +989,7 @@ def build_modal_b200_telemetry(data_root: Path) -> dict[str, Any]:
             "before_fix": {
                 "workers": "5-10 local harness workers, 1 model per B200 container",
                 "observed_running_requests": "0-2 concurrent requests",
-                "observed_generation_throughput_tok_s": "120-270 tok/s steady (428 tok/s avg across rollout window)",
+                "observed_generation_throughput_tok_s": "120-270 tok/s steady (428.7 tok/s peak logged window)",
                 "cost_for_3_models_x_396_branches_usd": 18.67,
                 "cost_per_1600_branch_run_usd": [6.92, 9.18, 11.42],
             },
@@ -890,12 +1008,27 @@ def build_modal_b200_telemetry(data_root: Path) -> dict[str, Any]:
                 "usd_per_8branch_situation": round(9.45 / 576.0, 4),
             },
         },
+        "patch_judge_co_served_b200_pipeline": {
+            "description": (
+                "Single-pipeline Modal B200 Halo SFT + co-served 127.0.0.1:8000 vLLM 1-token logprob evaluation "
+                "(plain base + rank-16 LoRA adapter across 2,277 prompts each = 4,554 prompts, zero WAN tunnel latency)."
+            ),
+            "sft_train_b200_seconds": ((judge_verdict.get("cost_receipt") or {}).get("train_b200_seconds", 1584.93)),
+            "co_served_eval_b200_seconds": ((judge_verdict.get("cost_receipt") or {}).get("eval_b200_seconds", 290.02)),
+            "vllm_startup_seconds": ((judge_verdict.get("timings") or {}).get("vllm_startup_s", 234.16)),
+            "plain_2277_rows_scoring_seconds": ((judge_verdict.get("timings") or {}).get("plain_scoring_s", 22.72)),
+            "trained_2277_rows_scoring_seconds": ((judge_verdict.get("timings") or {}).get("trained_scoring_s", 33.11)),
+            "active_inference_prompts_per_second": round(4554.0 / 55.83, 1),
+            "verified_modal_billed_usd": 4.14,
+        },
         "modal_credit_ledger": {
             "credits_granted_usd": 230.00,
-            "credits_used_total_usd": 160.29,
+            "credits_used_total_usd": credits_used_total,
             "step_b_offline_grpo_pair_usd": 12.59,
             "step_c_5model_4608_branches_usd": 9.45,
-            "credits_remaining_usd": 69.71,
+            "patch_judge_train_and_4way_eval_usd": 4.14,
+            "wcmax_a6_regressions_b200_usd": round(reg_usd, 2) if reg_usd else None,
+            "credits_remaining_usd": credits_remaining,
             "out_of_pocket_billed_usd": 0.00,
         },
         "summary_stats_10s": {
@@ -990,8 +1123,8 @@ def build_failure_taxonomy(data_root: Path) -> dict[str, Any]:
                 },
                 "wcmax_a6_stage1_sft": {
                     "pass": 56,
-                    "failed_fix": 154,
-                    "no_patch": 150,
+                    "failed_fix": 152,
+                    "no_patch": 147,
                     "call_limit": 15,
                     "time_limit": 2,
                     "software_error": 0,

@@ -43,6 +43,7 @@ from pathlib import Path, PurePosixPath
 import re
 import sys
 from typing import Any, Iterable
+from urllib.parse import unquote
 
 REDACTED_NON_PROJECT = "[REDACTED_NON_PROJECT_CONTENT]"
 
@@ -107,6 +108,12 @@ FORBIDDEN_LITERAL_SUBSTRINGS: tuple[str, ...] = (
     "coh3coach",
     "chatterbox",
     "comfyui",
+    "migadu",
+    "visualfuture",
+    "chaibun",
+    "hotmail",
+    "outlook.live",
+    "outlook.office",
 )
 
 # Regex-bounded forbidden tokens (e.g., `.env` dotfile vs `os.environ` / `.env({`, `Downloads` dir).
@@ -147,6 +154,9 @@ DISALLOWED_TOOL_NAME_PATTERNS: tuple[re.Pattern[str], ...] = (
 DISALLOWED_MCP_SERVERS: frozenset[str] = frozenset(
     {
         "chrome-devtools",
+        "claude-in-chrome",
+        "ccd_session_mgmt",
+        "claude-artifacts",
         "gcalendar",
         "gmail",
     }
@@ -216,7 +226,10 @@ AGY_TRUNCATION_LINE_RE = re.compile(
 
 # URL regex to strip well-formed http(s) URLs before scanning raw filesystem paths.
 HTTP_URL_RE = re.compile(r"https?://[^\s\"'<>)\]]+", re.IGNORECASE)
-FILE_URI_RE = re.compile(r"file:///([A-Za-z]:/[^\s\"'<>)\]]+|/[^\s\"'<>)\]]+)", re.IGNORECASE)
+FILE_URI_RE = re.compile(
+    r"file:///([A-Za-z](?::|%3[Aa])(?:/|%2[Ff]|%5[Cc])[^\s\"'<>)\]]+|/[^\s\"'<>)\]]+)",
+    re.IGNORECASE,
+)
 
 # Filesystem path extractors:
 WIN_DRIVE_PATH_RE = re.compile(
@@ -227,14 +240,18 @@ POSIX_ROOT_PATH_RE = re.compile(
     r"(?<![A-Za-z0-9_:/\\.-])"
     r"(~(?:/[^\s\"'`<>|*?,;)\]]*)?"
     r"|/(?:mnt|root|home|Users|var|opt|etc|tmp|workspace|private|Volumes|srv|media)"
-    r"(?:/[^\s\"'`<>|*?,;)\]]*)?)"
+    r"(?:/[^\s\"'`<>|*?,;)\]]*)?"
+    r"|/[A-Za-z]/(?:Users|CodingProjects|Program(?:\s|%20)*Files|Windows|AppData|halo-data|GemmaArchive)"
+    r"(?:/[^\s\"'`<>|*?,;)\]]*)?)",
+    re.IGNORECASE,
 )
 
 # Layer 3 PII & Secret Regexes
 WIN_USER_HOME_RE = re.compile(
-    r"(?:file:///)?[Cc]:(?:\\+|/)Users(?:\\+|/)([A-Za-z0-9._-]+)"
+    r"(?:file:///)?[Cc](?::|%3[Aa])(?:\\+|/|%5[Cc]|%2[Ff])Users(?:\\+|/|%5[Cc]|%2[Ff])([A-Za-z0-9._-]+)"
 )
 WSL_USER_HOME_RE = re.compile(r"/mnt/c/Users/([A-Za-z0-9._-]+)", re.IGNORECASE)
+MSYS_USER_HOME_RE = re.compile(r"(?<![A-Za-z0-9_])/c/Users/([A-Za-z0-9._-]+)", re.IGNORECASE)
 CLAUDE_SLUG_USER_HOME_RE = re.compile(r"C--Users-([A-Za-z0-9_-]+)", re.IGNORECASE)
 
 MODAL_TUNNEL_URL_RE = re.compile(
@@ -242,8 +259,14 @@ MODAL_TUNNEL_URL_RE = re.compile(
     re.IGNORECASE,
 )
 MODAL_APP_URL_RE = re.compile(
-    r"https?://modal\.com/apps/[^\s\"'<>)\]]+",
+    r"https?://modal\.com/(?:apps|images|settings|secrets|storage|environments)(?:/[^\s\"'<>)\]]*)?",
     re.IGNORECASE,
+)
+
+BASE64_MEDIA_RE = re.compile(
+    r"data:(?:image|application|audio|video)/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=\s]{64,}"
+    r"|iVBORw0KGgo[A-Za-z0-9+/=]{64,}"
+    r"|/9j/4AAQSkZJRg[A-Za-z0-9+/=]{64,}"
 )
 
 BEARER_TOKEN_RE = re.compile(
@@ -282,10 +305,12 @@ PREFIXED_API_KEY_RE = re.compile(
     r"|as-[A-Za-z0-9_-]{10,}"
     r"|wc-[A-Za-z0-9_-]{12,}"
     r"|wc_[A-Za-z0-9_-]{10,}"
+    r"|fc-[A-Za-z0-9_-]{16,}"
     r"|gh[pousr]_[A-Za-z0-9]{16,}"
     r"|github_pat_[A-Za-z0-9_]{20,}"
     r"|xox[baprs]-[A-Za-z0-9-]{12,}"
     r"|AIza[0-9A-Za-z_-]{28,}"
+    r"|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]{8,})?"
     r")\b"
 )
 
@@ -456,13 +481,18 @@ def _prefix_match(path_lower: str, allowed_prefix_lower: str) -> bool:
 
 def is_allowed_filesystem_path(raw_path: str) -> bool:
     """Return True iff `raw_path` resolves strictly within the 5 Halo roots (or safe container/stdlib paths)."""
-    cleaned = raw_path.strip().strip("\"'`.,;:()[]{}")
+    cleaned = unquote(raw_path).strip().strip("\"'`.,;:()[]{}")
     if not cleaned:
         return True
     if cleaned.lower().startswith("file:///"):
         cleaned = cleaned[8:]
         if not (len(cleaned) >= 2 and cleaned[1] == ":") and not cleaned.startswith("/"):
             cleaned = "/" + cleaned
+
+    # Map MSYS2 / Git-Bash single-letter Windows drive mounts (`/c/Users/...` -> `c:/Users/...`, `/s/halo-data` -> `s:/halo-data`).
+    m_msys = re.match(r"^/([A-Za-z])/(.*)$", cleaned.replace("\\", "/"))
+    if m_msys:
+        return is_allowed_filesystem_path(f"{m_msys.group(1)}:/{m_msys.group(2)}")
 
     # Map Windows WSL UNC mounts (`\\wsl.localhost\<distro>\<rest>` or `\\wsl$\<distro>\<rest>`) to POSIX `/<rest>`.
     raw_slashes = cleaned.replace("\\", "/")
@@ -550,6 +580,14 @@ def is_allowed_filesystem_path(raw_path: str) -> bool:
 
     if _prefix_match(low, "<wsl_user_home>/codingprojects/halo-competition"):
         return True
+    if _prefix_match(low, "<msys_user_home>/codingprojects/halo-competition"):
+        return True
+    if (
+        low == "<msys_user_home>/miniconda3/python.exe"
+        or _prefix_match(low, "<msys_user_home>/miniconda3/lib")
+        or _prefix_match(low, "<msys_user_home>/miniconda3/scripts")
+    ):
+        return True
 
     # 5. /root/gemma-agent (plus Modal container vLLM/HF compile caches)
     if _prefix_match(low, "/root/gemma-agent"):
@@ -612,6 +650,12 @@ def find_allowlist_violations(text: str) -> list[str]:
 
     # Remove http(s) URLs before scanning raw filesystem paths so URL paths aren't misread as POSIX roots.
     text_no_urls = HTTP_URL_RE.sub(" ", FILE_URI_RE.sub(" ", text))
+    if "%" in text_no_urls:
+        text_no_urls = re.sub(
+            r"%(?:3[Aa]|2[Ff]|5[Cc]|20)",
+            lambda m: unquote(m.group(0)),
+            text_no_urls,
+        )
 
     # Collapse multi-level JSON backslash runs (`\\\\\\\\` -> `\\`, `\\\\` -> `\`) while preserving UNC `\\server\share`.
     def _collapse_escaped_unc_and_Check(src: str) -> list[str]:
@@ -650,15 +694,29 @@ def find_allowlist_violations(text: str) -> list[str]:
 
 def is_disallowed_tool_call(tool_name: str, tool_args: Any) -> bool:
     """Return True if a tool call targets a non-project MCP tool or passes non-allowlisted paths/keywords."""
-    name = (tool_name or "").strip()
+    name = (tool_name or "").strip().strip("\"'")
     for pat in DISALLOWED_TOOL_NAME_PATTERNS:
         if pat.search(name):
             return True
 
     if isinstance(tool_args, dict):
-        server_name = str(tool_args.get("ServerName") or tool_args.get("server_name") or "").strip().lower()
+        server_name = (
+            str(tool_args.get("ServerName") or tool_args.get("server_name") or "")
+            .strip()
+            .strip("\"'")
+            .lower()
+        )
         if server_name in DISALLOWED_MCP_SERVERS:
             return True
+        if name.lower() == "invoke_subagent":
+            sub_type = (
+                str(tool_args.get("TypeName") or tool_args.get("type_name") or "")
+                .strip()
+                .strip("\"'")
+                .lower()
+            )
+            if sub_type == "browser":
+                return True
 
     serialized = json.dumps(tool_args, ensure_ascii=False) if not isinstance(tool_args, str) else tool_args
     return bool(find_allowlist_violations(serialized))
@@ -715,12 +773,15 @@ def scrub_pii_and_secrets(
     allowed_hex_lower = {h.lower() for h in allowed_hex}
     out = text
 
+    # 0. Raw base64 media payloads (screenshots / inline data URIs whose pixel contents cannot be regex-audited)
+    out, _ = BASE64_MEDIA_RE.subn("[REDACTED_BASE64_MEDIA]", out)
+
     # 1. Modal tunnel and app URLs (before generic hex/user scrubbing so full URL is cleanly replaced)
     out, n_tun = MODAL_TUNNEL_URL_RE.subn("[REDACTED_MODAL_TUNNEL_URL]", out)
     out, n_app = MODAL_APP_URL_RE.subn("[REDACTED_MODAL_APP_URL]", out)
     stats.pii_modal_url_replacements += n_tun + n_app
 
-    # 2. Windows & WSL user home prefixes
+    # 2. Windows, WSL, and MSYS2/Git-Bash user home prefixes
     def _sub_win_home(m: re.Match[str]) -> str:
         stats.pii_user_home_replacements += 1
         prefix = "file:///" if m.group(0).lower().startswith("file:///") else ""
@@ -729,8 +790,9 @@ def scrub_pii_and_secrets(
     out = WIN_USER_HOME_RE.sub(_sub_win_home, out)
 
     out, n_wsl_home = WSL_USER_HOME_RE.subn("<WSL_USER_HOME>", out)
+    out, n_msys_home = MSYS_USER_HOME_RE.subn("<MSYS_USER_HOME>", out)
     out, n_slug_home = CLAUDE_SLUG_USER_HOME_RE.subn("USER_HOME", out)
-    stats.pii_user_home_replacements += n_wsl_home + n_slug_home
+    stats.pii_user_home_replacements += n_wsl_home + n_msys_home + n_slug_home
 
     # 3. Bearer tokens, explicit key assignments, and prefixed API keys (`sk-`, `hf_`, `wc_`, `ak-`, `as-`, etc.)
     out, n_bearer = BEARER_TOKEN_RE.subn("Bearer [REDACTED_TOKEN]", out)
@@ -936,7 +998,18 @@ def redact_claude_session_rows(
                         tr_content if isinstance(tr_content, str) else json.dumps(tr_content, ensure_ascii=False)
                     )
                     tr_stripped = strip_structural_blocks(tr_serialized, stats)
-                    if (tu_id and tu_id in tainted_tool_use_ids) or find_allowlist_violations(tr_stripped):
+                    has_binary_media = bool(BASE64_MEDIA_RE.search(tr_stripped)) or (
+                        isinstance(tr_content, list)
+                        and any(
+                            isinstance(sub, dict)
+                            and (
+                                sub.get("type") in {"image", "document"}
+                                or (isinstance(sub.get("source"), dict) and sub["source"].get("type") == "base64")
+                            )
+                            for sub in tr_content
+                        )
+                    )
+                    if (tu_id and tu_id in tainted_tool_use_ids) or has_binary_media or find_allowlist_violations(tr_stripped):
                         stats.non_project_tool_outputs_redacted += 1
                         new_blocks.append(
                             {
@@ -977,10 +1050,14 @@ def redact_claude_session_rows(
                         continue
                     clean_blk = {"type": btype, key_field: red_txt}
                     new_blocks.append(clean_blk)
+                elif btype in {"image", "document"}:
+                    # User-pasted screenshots / binary attachments cannot be regex-audited at pixel level -> redact.
+                    stats.non_project_text_blocks_redacted += 1
+                    new_blocks.append({"type": btype, "content": REDACTED_NON_PROJECT})
                 else:
                     # Drop `tool_addition` / `tool_removal` schema noise if non-project, else scrub.
                     ser = json.dumps(blk, ensure_ascii=False)
-                    if find_allowlist_violations(ser):
+                    if BASE64_MEDIA_RE.search(ser) or find_allowlist_violations(ser):
                         stats.non_project_text_blocks_redacted += 1
                         new_blocks.append({"type": btype, "content": REDACTED_NON_PROJECT})
                     else:
@@ -1202,6 +1279,7 @@ def verify_redacted_file(
         "unallowed_hex32_hits": 0,
         "modal_url_hits": 0,
         "uuid_hits": 0,
+        "base64_media_hits": 0,
     }
 
     with jsonl_path.open("r", encoding="utf-8") as fh:
@@ -1212,8 +1290,15 @@ def verify_redacted_file(
             parsed = json.loads(s)
             decoded_strings = list(_iter_strings_in_obj(parsed))
 
-            if WIN_USER_HOME_RE.search(s) or WSL_USER_HOME_RE.search(s) or CLAUDE_SLUG_USER_HOME_RE.search(s):
+            if (
+                WIN_USER_HOME_RE.search(s)
+                or WSL_USER_HOME_RE.search(s)
+                or MSYS_USER_HOME_RE.search(s)
+                or CLAUDE_SLUG_USER_HOME_RE.search(s)
+            ):
                 violations["raw_user_home"] += 1
+            if BASE64_MEDIA_RE.search(s):
+                violations["base64_media_hits"] += 1
             for ds in decoded_strings:
                 if STRUCTURAL_XML_PAIR_RE.search(ds) or STRUCTURAL_XML_UNCLOSED_RE.search(ds):
                     violations["structural_tags_remaining"] += 1
@@ -1274,6 +1359,14 @@ def verify_redacted_directory(
     }
 
 
+DEFAULT_HALO_ANTIGRAVITY_SESSION_IDS: tuple[str, ...] = (
+    "a5877abd-a8ae-4797-bf72-d618bd254692",  # Main Halo session 1 (Dec 5 - Dec 11)
+    "5f3c6541-cc89-44ef-a00f-bf22bc52b5fb",  # Main Halo session 2 (Dec 7 - Dec 11)
+    "164e4c96-d6a5-4928-a1a7-f17437cf5226",  # Halo CPU subagent Lanes D/G/H (Dec 9)
+    "b0a669a1-f223-49f2-a170-de28ef32a895",  # Halo CPU subagent Lanes E/F (Dec 9)
+)
+
+
 def run_quarantine_pipeline(
     claude_dir: Path | None,
     antigravity_transcripts: list[Path],
@@ -1283,17 +1376,26 @@ def run_quarantine_pipeline(
     stats = RedactionStats()
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    # Remove stale generated quarantine `.jsonl` files from prior runs before writing fresh deterministic set.
+    for existing in out_dir.glob("*.jsonl"):
+        if existing.name.startswith(("claude_session_", "claude_subagent_", "antigravity_session_")):
+            existing.unlink()
+
     if claude_dir and claude_dir.is_dir():
-        claude_files = sorted(claude_dir.rglob("*.jsonl"))
+        claude_files = [
+            p for p in sorted(claude_dir.rglob("*.jsonl")) if p.name.lower() != "journal.jsonl"
+        ]
+        c_width = max(2, len(str(len(claude_files))))
         for idx, c_file in enumerate(claude_files, start=1):
             is_sub = "subagents" in [p.lower() for p in c_file.relative_to(claude_dir).parts]
             prefix = "claude_subagent" if is_sub else "claude_session"
-            dest = out_dir / f"{prefix}_{idx:02d}.jsonl"
+            dest = out_dir / f"{prefix}_{idx:0{c_width}d}.jsonl"
             redact_jsonl_file(c_file, dest, stats=stats)
 
+    a_width = max(2, len(str(len(antigravity_transcripts))))
     for idx, agy_file in enumerate(antigravity_transcripts, start=1):
         if agy_file.is_file():
-            dest = out_dir / f"antigravity_session_{idx:02d}.jsonl"
+            dest = out_dir / f"antigravity_session_{idx:0{a_width}d}.jsonl"
             redact_jsonl_file(agy_file, dest, stats=stats)
 
     verification = verify_redacted_directory(out_dir)
@@ -1352,9 +1454,10 @@ def main() -> int:
     agy_list = list(args.antigravity_transcript)
     if not agy_list:
         brain_root = Path.home() / ".gemini" / "antigravity" / "brain"
-        default_agy = brain_root / "5f3c6541-cc89-44ef-a00f-bf22bc52b5fb" / ".system_generated" / "logs" / "transcript.jsonl"
-        if default_agy.is_file():
-            agy_list.append(default_agy)
+        for sid in DEFAULT_HALO_ANTIGRAVITY_SESSION_IDS:
+            candidate_agy = brain_root / sid / ".system_generated" / "logs" / "transcript.jsonl"
+            if candidate_agy.is_file():
+                agy_list.append(candidate_agy)
 
     stats, verification = run_quarantine_pipeline(
         claude_dir=args.claude_dir,

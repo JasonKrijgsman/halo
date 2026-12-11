@@ -144,7 +144,8 @@ def load_public_hf_split(dataset: str, config: str, split: str, limit: int) -> l
     cache_json = cache_dir / f"{safe_key}.jsonl"
 
     if cache_json.is_file() and cache_json.stat().st_size > 0:
-        cached = [json.loads(ln) for ln in cache_json.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        with cache_json.open("r", encoding="utf-8", newline="\n") as fh:
+            cached = [json.loads(ln) for ln in fh if ln.strip()]
         if limit <= 0 or len(cached) >= limit:
             return cached[:limit] if limit > 0 else cached
 
@@ -338,9 +339,25 @@ def main() -> int:
     out_dir = reject_inside_repo(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"Evaluating {args.model} on GSM8K (limit={args.gsm8k_limit})...", flush=True)
-    gsm_sum, gsm_rows = eval_gsm8k(args.base_url, args.model, args.seed, args.gsm8k_limit, args.workers)
-    (out_dir / "gsm8k_results.jsonl").write_text("\n".join(json.dumps(r) for r in gsm_rows) + "\n", encoding="utf-8")
+    gsm_out = out_dir / "gsm8k_results.jsonl"
+    existing_gsm: list[dict[str, Any]] = []
+    if gsm_out.is_file() and gsm_out.stat().st_size > 0:
+        with gsm_out.open("r", encoding="utf-8", newline="\n") as fh:
+            existing_gsm = [json.loads(ln) for ln in fh if ln.strip()]
+    if args.gsm8k_limit > 0 and len(existing_gsm) == args.gsm8k_limit:
+        passed_g = sum(1 for r in existing_gsm if r.get("correct"))
+        gsm_sum = {
+            "benchmark": "openai/gsm8k@test",
+            "evaluated": len(existing_gsm),
+            "passed": passed_g,
+            "accuracy_pct": round(100.0 * passed_g / max(1, len(existing_gsm)), 2),
+            "resumed_from_disk": True,
+        }
+        print(f"Resumed completed GSM8K ({passed_g}/{len(existing_gsm)} = {gsm_sum['accuracy_pct']}%) from {gsm_out}", flush=True)
+    else:
+        print(f"Evaluating {args.model} on GSM8K (limit={args.gsm8k_limit})...", flush=True)
+        gsm_sum, gsm_rows = eval_gsm8k(args.base_url, args.model, args.seed, args.gsm8k_limit, args.workers)
+        gsm_out.write_text("\n".join(json.dumps(r) for r in gsm_rows) + "\n", encoding="utf-8")
 
     print(f"Evaluating {args.model} on CodeContests (limit={args.code_contests_limit})...", flush=True)
     cc_sum, cc_rows = eval_code_contests(args.base_url, args.model, args.seed, args.code_contests_limit, args.workers)
