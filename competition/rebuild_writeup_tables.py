@@ -118,23 +118,31 @@ def rebuild_all_tables(data_root: Path) -> tuple[dict[str, Any], str]:
         )
         if fresh300_3 and "fresh300_seed3_s20261101" in fresh300_3:
             s3 = fresh300_3["fresh300_seed3_s20261101"]
+            m3 = fresh300_3["fresh300_task_level_3run_mean"]
+            p3 = fresh300_3["fresh300_pooled_900"]
             md.append(
                 f"| Seed 3 (`20261101`, `0` sw err) | `{s3['plain_passes']} / 300` (`{100.0 * s3['plain_passes'] / 300:.2f}%`) | "
                 f"`{s3['wcmax_passes']} / 300` (`{100.0 * s3['wcmax_passes'] / 300:.2f}%`) | `{s3['diff']:+d}` | "
-                f"`{s3['plain_empty_patch']} -> {s3['wcmax_empty_patch']}` | "
+                f"`{s3['plain_empty_patch']} -> {s3['wcmax_empty_patch']}` (`{s3['wcmax_empty_patch'] - s3['plain_empty_patch']}`) | "
                 f"`{s3['wcmax_wins']}W / {s3['plain_wins']}L`, McNemar `p = {s3['mcnemar_exact_p_two_sided']:.4f}` |"
+            )
+            md.append(
+                f"| **Three-Seed Mean (`300` repos)** | **`{m3['plain_mean_passes']:.2f} / 300` (`{m3['plain_mean_pass_rate_pct']:.2f}%`)** | "
+                f"**`{m3['wcmax_mean_passes']:.2f} / 300` (`{m3['wcmax_mean_pass_rate_pct']:.2f}%`)** | **`+{m3['mean_gain']:.2f}` (`+{m3['relative_gain_pct']:.2f}%` rel.)** | "
+                f"`{m3['plain_mean_empty_patch']:.2f} -> {m3['wcmax_mean_empty_patch']:.2f}` (`{m3['empty_patch_reduction_pct']:.2f}%`) | "
+                f"**`{m3['tasks_wcmax_ahead']}` repos ahead vs `{m3['tasks_plain_ahead']}` behind; exact paired sign-flip `p = {m3['task_exact_paired_signflip_p_two_sided']:.5f}`** (task sign `p = {m3['task_sign_test_p_two_sided']:.4f}`, pooled `900` McNemar `p = {p3['mcnemar_exact_p_two_sided']:.5f}`) |"
             )
         else:
             md.append(
                 f"| Seed 3 (`20261101`, running on Sparks) | `{BLANK}` *(awaiting `v8_step4/fresh300_three_run_paired_report.json`)* | "
                 f"`{BLANK}` | `{BLANK}` | `{BLANK}` | `{BLANK}` |"
             )
-        md.append(
-            f"| **Two-Seed Mean (`300` repos)** | **`{m2['plain_mean_passes']} / 300` (`{100.0 * m2['plain_mean_passes'] / 300:.2f}%`)** | "
-            f"**`{m2['wcmax_mean_passes']} / 300` (`{100.0 * m2['wcmax_mean_passes'] / 300:.2f}%`)** | **`+{m2['mean_gain']}` (`+17.17%` rel.)** | "
-            f"`{p2['plain_empty_patch'] / 2:.1f} -> {p2['wcmax_empty_patch'] / 2:.1f}` (`-40.58%`) | "
-            f"**`{m2['tasks_wcmax_ahead']}` repos ahead vs `{m2['tasks_plain_ahead']}` behind; exact paired sign-flip `p = {m2['task_exact_paired_signflip_p_two_sided']:.5f}`** (task sign `p = {m2['task_sign_test_p_two_sided']:.4f}`, pooled `600` McNemar `p = {p2['mcnemar_exact_p_two_sided']:.4f}`) |"
-        )
+            md.append(
+                f"| **Two-Seed Mean (`300` repos)** | **`{m2['plain_mean_passes']} / 300` (`{100.0 * m2['plain_mean_passes'] / 300:.2f}%`)** | "
+                f"**`{m2['wcmax_mean_passes']} / 300` (`{100.0 * m2['wcmax_mean_passes'] / 300:.2f}%`)** | **`+{m2['mean_gain']}` (`+17.17%` rel.)** | "
+                f"`{p2['plain_empty_patch'] / 2:.1f} -> {p2['wcmax_empty_patch'] / 2:.1f}` (`-40.58%`) | "
+                f"**`{m2['tasks_wcmax_ahead']}` repos ahead vs `{m2['tasks_plain_ahead']}` behind; exact paired sign-flip `p = {m2['task_exact_paired_signflip_p_two_sided']:.5f}`** (task sign `p = {m2['task_sign_test_p_two_sided']:.4f}`, pooled `600` McNemar `p = {p2['mcnemar_exact_p_two_sided']:.4f}`) |"
+            )
     else:
         md.append(f"| Blind `fresh300` | `{BLANK}` *(awaiting `v8_step4/fresh300_two_run_paired_report.json`)* | `{BLANK}` | `{BLANK}` | `{BLANK}` | `{BLANK}` |")
     md.append("")
@@ -392,7 +400,7 @@ def rebuild_all_tables(data_root: Path) -> tuple[dict[str, Any], str]:
         [
             "## Table 4. Trained Gemma Patch Judge (`7,668` Pure-Gemma SFT Rows, Docker-Free 1-Token Scorer)",
             "",
-            "| Held-Out Benchmark | Rows (Pass / Fail) | Plain Gemma AUROC | Trained Judge AUROC | Delta & Cluster 95% CI | Accuracy (`0.5`) | Brier Error |",
+            "| Held-Out Benchmark | Rows (Pass / Fail) | Plain Gemma AUROC | Trained Judge AUROC | Delta & Cluster 95% CI | Valid `pass`/`fail` Top-1 | Brier Error |",
             "|---|---:|---:|---:|---|---:|---:|",
         ]
     )
@@ -405,21 +413,21 @@ def rebuild_all_tables(data_root: Path) -> tuple[dict[str, Any], str]:
             f"| `val_200repos` (`200` unseen repos) | `1,533` (`351` / `1,182`) | `{v200['plain_metrics']['auroc']:.4f}` | "
             f"**`{v200['trained_metrics']['auroc']:.4f}`** | **`+{v200['paired_repo_cluster_bootstrap']['auroc_diff_trained_minus_plain']:.4f}`** "
             f"(`[{v200['paired_repo_cluster_bootstrap']['auroc_diff_ci95_low']:+.4f}, {v200['paired_repo_cluster_bootstrap']['auroc_diff_ci95_high']:+.4f}]`) | "
-            f"`{100.0 * v200['plain_metrics']['accuracy_at_0p5']:.2f}% -> {100.0 * v200['trained_metrics']['accuracy_at_0p5']:.2f}%` | "
+            f"`{100.0 * v200['plain_metrics']['valid_binary_top1_rate']:.1f}% -> {100.0 * v200['trained_metrics']['valid_binary_top1_rate']:.1f}%` | "
             f"`{v200['plain_metrics']['brier']:.4f} -> {v200['trained_metrics']['brier']:.4f}` |"
         )
         md.append(
             f"| `test_external124_744` (`124` tasks, all `744` runs) | `744` (`107` / `637`) | `{e744['plain_metrics_all744']['auroc']:.4f}` | "
             f"**`{e744['trained_metrics_all744']['auroc']:.4f}`** | **`+{e744['paired_task_cluster_bootstrap_all744']['auroc_diff_trained_minus_plain']:.4f}`** "
             f"(`[{e744['paired_task_cluster_bootstrap_all744']['auroc_diff_ci95_low']:+.4f}, {e744['paired_task_cluster_bootstrap_all744']['auroc_diff_ci95_high']:+.4f}]`) | "
-            f"`{100.0 * e744['plain_metrics_all744']['accuracy_at_0p5']:.2f}% -> {100.0 * e744['trained_metrics_all744']['accuracy_at_0p5']:.2f}%` | "
+            f"`{100.0 * e744['plain_metrics_all744']['valid_binary_top1_rate']:.1f}% -> {100.0 * e744['trained_metrics_all744']['valid_binary_top1_rate']:.1f}%` | "
             f"`{e744['plain_metrics_all744']['brier']:.4f} -> {e744['trained_metrics_all744']['brier']:.4f}` |"
         )
         md.append(
             f"| `test_external124_744` (`397` non-empty patches) | `397` (`107` / `290`) | `{e744['plain_metrics_nonempty397']['auroc']:.4f}` | "
             f"**`{e744['trained_metrics_nonempty397']['auroc']:.4f}`** | **`+{e744['paired_task_cluster_bootstrap_nonempty397']['auroc_diff_trained_minus_plain']:.4f}`** "
             f"(`[{e744['paired_task_cluster_bootstrap_nonempty397']['auroc_diff_ci95_low']:+.4f}, {e744['paired_task_cluster_bootstrap_nonempty397']['auroc_diff_ci95_high']:+.4f}]`) | "
-            f"`{100.0 * e744['plain_metrics_nonempty397']['accuracy_at_0p5']:.2f}% -> {100.0 * e744['trained_metrics_nonempty397']['accuracy_at_0p5']:.2f}%` | "
+            f"`{100.0 * e744['plain_metrics_nonempty397']['valid_binary_top1_rate']:.1f}% -> {100.0 * e744['trained_metrics_nonempty397']['valid_binary_top1_rate']:.1f}%` | "
             f"`{e744['plain_metrics_nonempty397']['brier']:.4f} -> {e744['trained_metrics_nonempty397']['brier']:.4f}` |"
         )
         md.append("")

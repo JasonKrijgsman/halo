@@ -156,7 +156,11 @@ def build_leaderboard_metrics(data_root: Path) -> dict[str, Any]:
 
     reg_plain = _read_json(data_root / "v8_step1" / "regressions_baseline_plain26b" / "regression_summary.json")
     reg_locked = _read_json(data_root / "v8_step4" / "regressions_locked_winner" / "regression_summary.json")
-    reg_paired = _read_json(data_root / "v8_step4" / "regressions_locked_winner" / "paired_vs_plain_regressions.json")
+    reg_paired_raw = _read_json(data_root / "v8_step4" / "regressions_locked_winner" / "paired_vs_plain_regressions.json")
+    reg_paired = None
+    if reg_paired_raw is not None:
+        reg_paired = dict(reg_paired_raw)
+        reg_paired.pop("adapter_spec", None)
 
     # Aggregate 3-seed repository split on external124
     plain_pyd = sum((v or {}).get("pydantic_settings", {}).get("passes", 0) for v in plain_seeds.values())
@@ -189,7 +193,7 @@ def build_leaderboard_metrics(data_root: Path) -> dict[str, Any]:
                 "Headline blind evaluation: 300 Python SWE tasks across 300 distinct unseen repositories "
                 "(1 task per repository, pre-registered seed 20261210, SHA-256 c5478b0b...5210d) sharing "
                 "0 tasks and 0 repositories with SFT (746 rows), RL (600 situations), practice 270, or external124. "
-                "0 / 1,200 software errors across completed seeds; 0 traces opened prior to lock."
+                "0 / 1,800 software errors across all 3 completed seeds; 0 traces opened prior to lock."
             ),
             "manifest": fresh300_manifest,
             "status": (

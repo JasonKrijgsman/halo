@@ -9,7 +9,7 @@
 ## Track Headline Claims
 
 - **Gemma Post-Training (`ft-gemma` — Submitted Model `wcmax-a6`):** Surgical edit-span SFT of `google/gemma-4-26B-A4B-it` on **`746` White-Circle-policed open-weight fixes across `493` repositories** (`scripts/training/sft.py`, rank-16 attention LoRA, served `alpha = 6`, `0` evaluation overlap) lifts unseen-repository resolution across three disjoint benchmarks:
-  1. **Headline Blind `fresh300` (`300` unseen repos, 1 task/repo, `0 / 1,200` software errors, `0` traces opened):** Lifts 2-seed mean resolution from **`49.5 / 300` (`16.50%`; seeds `52, 47`)** to **`58.0 / 300` (`19.33%`; seeds `56, 60`, `+17.2%` relative gain)**, cuts empty patches by **`40.6%` (`69.0 -> 41.0`)**, and wins **`24` repos vs `9` lost** (`267` tied; exact paired sign-flip **`p = 0.00907`**, pooled `600`-run McNemar `p = 0.0213`; Seed 3 `20261101` running for Saturday lock).
+  1. **Headline Blind `fresh300` (`300` unseen repos, 1 task/repo, 3 seeds, `0 / 1,800` software errors, `0` traces opened):** Lifts 3-seed mean resolution from **`49.33 / 300` (`16.44%`; seeds `52, 47, 49`)** to **`57.33 / 300` (`19.11%`; seeds `56, 60, 56`, `+8.00` tasks/run = `+16.22%` relative gain)**, cuts empty patches by **`38.39%` (`70.33 -> 43.33` per run)**, and wins **`32` unseen repos vs `15` lost** (`253` tied; exact two-sided task paired sign-flip **`p = 0.00456`**, task sign `p = 0.0186`, pooled `900`-run McNemar **`p = 0.00708`**).
   2. **Two-Run `Practice 270` (`240` unseen repos):** Lifts canonical 2-run mean from **`100.0 / 270` (`37.04%`; runs `96, 104`)** to **`117.0 / 270` (`43.33%`; runs `120, 114`, `+17.0` tasks/run)**, cutting empty patches `88.5 -> 56.0` (`52` tasks ahead vs `28` behind; exact sign-flip **`p = 0.00319`**, pooled `540`-run McNemar `p = 0.00337`).
   3. **3-Seed `external124` Development Set (`15` unseen repos, `0 / 744` software errors):** Lifts mean passes from **`17.00 / 124` (`14, 18, 19`)** to **`18.67 / 124` (`18, 18, 20`)** (`-27` empty patches across `372` runs) while preserving `GSM8K` (`243 / 250 = 97.20%` -> **`239 / 250 = 95.60%`**, McNemar `p = 0.3877`) and lifting `CodeContests` (`59 / 165 = 35.76%` -> **`69 / 165 = 41.82%`**, `+6.06 pp`, McNemar `p = 0.1742`).
 - **White Circle (`white-circle` — `12,514`-Run Audit & Leak-Free GRPO):** Auditing **`1,918` test-passing full episodes** and **`10,596` 3-call branches** via `WhiteCircleScorer` (`view = full`, 7 SWE policies) shows **`4.38%` (`84 / 1,918`)** of full passes and **`8.33%–10.98%` of 3-call test-passing edit branches (`9.50%` pooled, `541 / 5,693`)** break SWE integrity, security, or quality rules despite `pytest` exit `0`. Policy penalties rescue **up to `16–21` `8/8` all-pass degenerate GRPO groups** per 120–200 edit situations and expose a closed-form sign-inversion trap in Halo `quantile_norm` (`#(-0.5) <= #(+1.0)`).
@@ -63,7 +63,8 @@ All experiments run on unmodified `whitecircle/halo` `1.3.0` (`b33183caa566f75af
 |---|---:|---:|---:|---:|---|
 | **Blind `fresh300` — Seed 1 (`20261030`)** | `52 / 300` (`17.33%`) | `56 / 300` (`18.67%`) | `+4` | `69 -> 37` (`-32`) | `13W / 9L`, McNemar `p = 0.5235` |
 | **Blind `fresh300` — Seed 2 (`20261031`)** | `47 / 300` (`15.67%`) | `60 / 300` (`20.00%`) | **`+13`** | `69 -> 45` (`-24`) | `20W / 7L`, McNemar **`p = 0.0192`** |
-| **Blind `fresh300` — Two-Seed Mean (`300` repos)** | **`49.5 / 300` (`16.50%`)** | **`58.0 / 300` (`19.33%`)** | **`+8.5` (`+17.2%`)** | **`69.0 -> 41.0` (`-40.6%`)** | **`24W / 9L` repos, sign-flip `p = 0.00907`** (pooled `p = 0.0213`) |
+| **Blind `fresh300` — Seed 3 (`20261101`)** | `49 / 300` (`16.33%`) | `56 / 300` (`18.67%`) | **`+7`** | `73 -> 48` (`-25`) | `16W / 9L`, McNemar `p = 0.2295` |
+| **Blind `fresh300` — Three-Seed Mean (`300` repos)** | **`49.33 / 300` (`16.44%`)** | **`57.33 / 300` (`19.11%`)** | **`+8.00` (`+16.22%`)** | **`70.33 -> 43.33` (`-38.39%`)** | **`32W / 15L` repos, sign-flip `p = 0.00456`** (pooled `900` `p = 0.00708`) |
 | `Practice 270` — Run 1 (`20261030`, `240` repos) | `96 / 270` (`35.56%`) | `120 / 270` (`44.44%`) | `+24` | `80 -> 53` (`-27`) | `44W / 20L`, McNemar `p = 0.00369` |
 | `Practice 270` — Run 2 (`20261031`, `270` / `265` clean) | `104 / 270` (`104 / 265`) | `114 / 270` (`112 / 265`) | `+10` (`+8`) | `97 -> 59` (`92 -> 59`) | `37W / 27L`, `p = 0.2604` (`p = 0.3742`) |
 | **`Practice 270` — Canonical Two-Run Mean** | **`100.0 / 270` (`37.04%`)** | **`117.0 / 270` (`43.33%`)** | **`+17.0` (`+6.30 pp`)** | **`88.5 -> 56.0` (`-32.5`)** | **`52W / 28L` tasks, sign-flip `p = 0.00319`** (pooled `p = 0.00337`) |
@@ -85,11 +86,11 @@ Reporting the two-run mean on `Practice 270` corrects for single-seed selection 
 
 ### 3.3 Experiment 3: Trained Gemma Patch Judge (`USD 4.14` Co-Served Modal B200)
 
-| Split (`max_tokens=1` logprob `P("pass")`) | Rows (`Pass / Fail`) | Plain AUROC | Trained AUROC | Lift & Cluster 95% CI | Accuracy (`0.5`) | Brier |
+| Split (`max_tokens=1` logprob `P("pass")`) | Rows (`Pass / Fail`) | Plain AUROC | Trained AUROC | Lift & Cluster 95% CI | Valid `pass`/`fail` Top-1 | Brier |
 |---|---:|---:|---:|---|---:|---:|
-| **`val_200repos`** (`200` unseen repos) | `1,533` (`351 / 1,182`) | `0.5486` | **`0.7782`** | **`+0.2297` (`[+0.1832, +0.2789]`)** | `22.90% -> 78.67%` | `0.3951 -> 0.1470` |
-| **`test_external124_744`** (all `744` runs) | `744` (`107 / 637`) | `0.7017` | **`0.8816`** | **`+0.1798` (`[+0.1072, +0.2545]`)** | `14.38% -> 83.87%` | `0.2927 -> 0.1025` |
-| `test_external124_744` (`397` non-empty) | `397` (`107 / 290`) | `0.6244` | **`0.7401`** | **`+0.1157` (`[+0.0092, +0.2205]`)** | `26.95% -> 69.77%` | `0.3301 -> 0.1916` |
+| **`val_200repos`** (`200` unseen repos) | `1,533` (`351 / 1,182`) | `0.5486` | **`0.7782`** | **`+0.2297` (`[+0.1832, +0.2789]`)** | `0.0% -> 100.0%` | `0.3951 -> 0.1470` |
+| **`test_external124_744`** (all `744` runs) | `744` (`107 / 637`) | `0.7017` | **`0.8816`** | **`+0.1798` (`[+0.1072, +0.2545]`)** | `0.0% -> 100.0%` | `0.2927 -> 0.1025` |
+| `test_external124_744` (`397` non-empty) | `397` (`107 / 290`) | `0.6244` | **`0.7401`** | **`+0.1157` (`[+0.0092, +0.2205]`)** | `0.0% -> 100.0%` | `0.3301 -> 0.1916` |
 
 In `external124` Best-of-3 selection, the trained judge lifted `wcmax-a6` from `18.67` single-run and `25.33` fixed check rule to **`26.00 / 124`** (oracle `29`). On plain Gemma, pure `p_pass` scored `22.50` vs `23.00` fixed rule (`23.00` with check tie-break) due to one bf16 logit tie (`p_pass = 0.4688`), so `fresh300` leads the manifest while `eval_gemma4_patch_judge.py` provides our Docker-free rerun path.
 
