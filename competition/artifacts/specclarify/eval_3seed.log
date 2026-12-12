@@ -1,0 +1,118 @@
+Loading tokenizer and GPT-OSS 20B (openai/gpt-oss-20b) dequantized to bfloat16...
+Attaching trained SpecClarify LoRA adapter /mnt/halo/checkpoints/gptoss_20b_specclarify_baseten/checkpoint-76...
+Attaching template-control LoRA adapter /mnt/halo/checkpoints/gptoss_20b_specclarify_template/checkpoint-76...
+Evaluating side=base on unseen domains + 128 regression items...
+Evaluating side=trained on unseen domains + 128 regression items...
+Evaluating side=template_control on unseen domains + 128 regression items...
+SPECCLARIFY_EVAL_COMPLETE: {
+  "protocol": "halo_gptoss_20b_specclarify_v1",
+  "base_model": "openai/gpt-oss-20b",
+  "trained_checkpoint": "/mnt/halo/checkpoints/gptoss_20b_specclarify_baseten/checkpoint-76",
+  "seeds": [
+    20261212,
+    20261213,
+    20261214
+  ],
+  "sides": {
+    "base": {
+      "count": 300,
+      "domains": [
+        "clickhouse_mergetree",
+        "envoy_circuit_breaker"
+      ],
+      "joint_exact_spec_triage_accuracy_seeds_pct": [
+        87.33,
+        87.67,
+        87.67
+      ],
+      "joint_exact_spec_triage_accuracy_mean_pct": 87.56,
+      "status_macro_f1_seeds_pct": [
+        93.0,
+        93.66,
+        93.46
+      ],
+      "status_macro_f1_mean_pct": 93.37,
+      "actionable_config_exact_mean_pct": 93.06,
+      "missing_param_localization_mean_pct": 91.94,
+      "conflict_pair_localization_mean_pct": 67.78,
+      "general_regression_128_accuracy_pct": 20.31
+    },
+    "trained": {
+      "count": 300,
+      "domains": [
+        "clickhouse_mergetree",
+        "envoy_circuit_breaker"
+      ],
+      "joint_exact_spec_triage_accuracy_seeds_pct": [
+        99.67,
+        99.67,
+        99.67
+      ],
+      "joint_exact_spec_triage_accuracy_mean_pct": 99.67,
+      "status_macro_f1_seeds_pct": [
+        99.72,
+        99.72,
+        99.72
+      ],
+      "status_macro_f1_mean_pct": 99.72,
+      "actionable_config_exact_mean_pct": 99.17,
+      "missing_param_localization_mean_pct": 100.0,
+      "conflict_pair_localization_mean_pct": 100.0,
+      "general_regression_128_accuracy_pct": 19.53
+    },
+    "template_control_ablation": {
+      "count": 300,
+      "domains": [
+        "clickhouse_mergetree",
+        "envoy_circuit_breaker"
+      ],
+      "joint_exact_spec_triage_accuracy_seeds_pct": [
+        99.0,
+        99.0,
+        99.0
+      ],
+      "joint_exact_spec_triage_accuracy_mean_pct": 99.0,
+      "status_macro_f1_seeds_pct": [
+        99.44,
+        99.44,
+        99.44
+      ],
+      "status_macro_f1_mean_pct": 99.44,
+      "actionable_config_exact_mean_pct": 98.33,
+      "missing_param_localization_mean_pct": 100.0,
+      "conflict_pair_localization_mean_pct": 98.33,
+      "general_regression_128_accuracy_pct": 17.97
+    }
+  },
+  "paired_bootstrap_trained_vs_base": {
+    "mean_diff_pp": 12.11,
+    "ci95_low_pp": 8.56,
+    "ci95_high_pp": 15.89,
+    "p_two_sided": 0.0
+  },
+  "causal_baseten_ablation_vs_template_control": {
+    "mean_diff_pp": 0.67,
+    "ci95_low_pp": -0.67,
+    "ci95_high_pp": 2.0,
+    "p_two_sided": 0.429
+  },
+  "elapsed_seconds": 475.2
+}
+
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+
+Loading weights:   0%|          | 0/411 [00:00<?, ?it/s]
+Loading weights:   0%|          | 2/411 [00:00<00:32, 12.65it/s]
+Loading weights:   1%|          | 5/411 [00:00<01:09,  5.87it/s]
+Loading weights:   2%|▏         | 7/411 [00:00<00:56,  7.18it/s]
+Loading weights:   5%|▌         | 22/411 [00:01<00:13, 28.80it/s]
+Loading weights:   9%|▉         | 39/411 [00:01<00:08, 43.56it/s]
+Loading weights:  11%|█         | 45/411 [00:01<00:09, 39.39it/s]
+Loading weights:  14%|█▎        | 56/411 [00:01<00:07, 46.51it/s]
+Loading weights:  15%|█▌        | 62/411 [00:01<00:08, 43.56it/s]
+Loading weights:  18%|█▊        | 73/411 [00:02<00:07, 45.48it/s]
+Loading weights:  19%|█▉        | 78/411 [00:02<00:07, 46.03it/s]
+Loading weights:  51%|█████     | 209/411 [00:02<00:00, 297.75it/s]
+Loading weights:  76%|███████▌  | 313/411 [00:02<00:00, 456.33it/s]
+Loading weights:  93%|█████████▎| 381/411 [00:02<00:00, 490.19it/s]
+Loading weights: 100%|██████████| 411/411 [00:02<00:00, 159.47it/s]

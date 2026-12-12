@@ -1,0 +1,477 @@
+on3.12/dist-packages/nvidia_cutlass_dsl/dsl_packages/cutlass/base_dsl/dsl.py:2309: UserWarning: Argument aux_data (position 21) cannot be converted to a JitArgument for function 'cutlass___call___flash_attncuteflash_bwd_sm100FlashAttentionBackwardSm100_object_at__Tensorgmemoi64i64i641_Tensorgmemoi64i64i641_Tensorgmemoi64i64i641_Tensorgmemoi64i64i641_Tensorg'. Its type `<class 'flash_attn.cute.utils.AuxData'>` is not supported. If the value is known at compile time, annotate it: `aux_data: Constexpr`. Otherwise, implement the `JitArgument` or `DynamicExpression` protocol for type `<class 'flash_attn.cute.utils.AuxData'>`, or register a custom argument adapter.
+  exe_args, func_types, adapted_args = self.generate_mlir_function_types(
+
+  4%|▍         | 3/76 [00:49<16:45, 13.78s/it]
+  5%|▌         | 4/76 [00:50<10:26,  8.71s/it]
+  7%|▋         | 5/76 [00:50<06:59,  5.90s/it]
+                                              
+{'loss': '0.1195', 'grad_norm': '1.611', 'learning_rate': '6e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 4093, 'num_attended_tokens_seen': '3.813e+04', 'entropy': '0.02262', 'mean_token_accuracy': '0.9765', 'epoch': '0.1333'}
+
+  7%|▋         | 5/76 [00:50<06:59,  5.90s/it]
+  8%|▊         | 6/76 [00:51<04:54,  4.21s/it]
+  9%|▉         | 7/76 [00:52<03:37,  3.15s/it]
+ 11%|█         | 8/76 [00:53<02:45,  2.44s/it]
+ 12%|█▏        | 9/76 [00:54<02:13,  1.99s/it]
+ 13%|█▎        | 10/76 [00:55<01:49,  1.67s/it]
+                                               
+{'loss': '0.0188', 'grad_norm': '0.567', 'learning_rate': '0.000135', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 8185, 'num_attended_tokens_seen': '7.634e+04', 'entropy': '0.01727', 'mean_token_accuracy': '0.9927', 'epoch': '0.2667'}
+
+ 13%|█▎        | 10/76 [00:55<01:49,  1.67s/it]
+ 14%|█▍        | 11/76 [00:56<01:33,  1.44s/it]
+ 16%|█▌        | 12/76 [00:57<01:22,  1.29s/it]
+ 17%|█▋        | 13/76 [00:58<01:14,  1.18s/it]
+ 18%|█▊        | 14/76 [00:59<01:08,  1.11s/it]
+ 20%|█▉        | 15/76 [01:00<01:04,  1.05s/it]
+                                               
+{'loss': '0.00436', 'grad_norm': '0.3274', 'learning_rate': '0.0001486', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 12087, 'num_attended_tokens_seen': '1.145e+05', 'entropy': '0.006971', 'mean_token_accuracy': '0.9992', 'epoch': '0.4'}
+
+ 20%|█▉        | 15/76 [01:00<01:04,  1.05s/it]
+ 21%|██        | 16/76 [01:01<01:00,  1.01s/it]
+ 22%|██▏       | 17/76 [01:02<00:58,  1.01it/s]
+ 24%|██▎       | 18/76 [01:03<00:56,  1.03it/s]
+ 25%|██▌       | 19/76 [01:04<00:54,  1.05it/s]
+ 26%|██▋       | 20/76 [01:05<00:53,  1.05it/s]
+                                               
+{'loss': '0.002449', 'grad_norm': '0.04996', 'learning_rate': '0.0001432', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 16051, 'num_attended_tokens_seen': '1.521e+05', 'entropy': '0.005622', 'mean_token_accuracy': '0.999', 'epoch': '0.5333'}
+
+ 26%|██▋       | 20/76 [01:05<00:53,  1.05it/s]
+ 28%|██▊       | 21/76 [01:05<00:51,  1.06it/s]
+ 29%|██▉       | 22/76 [01:06<00:50,  1.06it/s]
+ 30%|███       | 23/76 [01:07<00:49,  1.07it/s]
+ 32%|███▏      | 24/76 [01:08<00:48,  1.07it/s]
+ 33%|███▎      | 25/76 [01:09<00:47,  1.08it/s]
+                                               
+{'loss': '0.008414', 'grad_norm': '0.6095', 'learning_rate': '0.000134', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 19873, 'num_attended_tokens_seen': '1.899e+05', 'entropy': '0.003726', 'mean_token_accuracy': '0.9984', 'epoch': '0.6667'}
+
+ 33%|███▎      | 25/76 [01:09<00:47,  1.08it/s]
+ 34%|███▍      | 26/76 [01:10<00:46,  1.08it/s]
+ 36%|███▌      | 27/76 [01:11<00:45,  1.07it/s]
+ 37%|███▋      | 28/76 [01:12<00:44,  1.08it/s]
+ 38%|███▊      | 29/76 [01:13<00:44,  1.05it/s]
+ 39%|███▉      | 30/76 [01:14<00:43,  1.06it/s]
+                                               
+{'loss': '0.001466', 'grad_norm': '0.08572', 'learning_rate': '0.0001214', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 23889, 'num_attended_tokens_seen': '2.281e+05', 'entropy': '0.004029', 'mean_token_accuracy': '0.9995', 'epoch': '0.8'}
+
+ 39%|███▉      | 30/76 [01:14<00:43,  1.06it/s]
+ 41%|████      | 31/76 [01:15<00:42,  1.06it/s]
+ 42%|████▏     | 32/76 [01:16<00:41,  1.07it/s]
+ 43%|████▎     | 33/76 [01:17<00:39,  1.08it/s]
+ 45%|████▍     | 34/76 [01:18<00:38,  1.08it/s]
+ 46%|████▌     | 35/76 [01:18<00:37,  1.08it/s]
+                                               
+{'loss': '0.002113', 'grad_norm': '0.1673', 'learning_rate': '0.0001062', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 28028, 'num_attended_tokens_seen': '2.663e+05', 'entropy': '0.003987', 'mean_token_accuracy': '0.9995', 'epoch': '0.9333'}
+
+ 46%|████▌     | 35/76 [01:18<00:37,  1.08it/s]
+ 47%|████▋     | 36/76 [01:19<00:37,  1.07it/s]
+ 49%|████▊     | 37/76 [01:20<00:36,  1.08it/s]
+ 50%|█████     | 38/76 [01:21<00:30,  1.23it/s][INFO|trainer.py:1207] 2026-12-12 18:58:52,956 >> The following columns in the Evaluation set don't have a corresponding argument in `PeftModelForCausalLM.forward` and have been ignored: attention_mask. If attention_mask are not expected by `PeftModelForCausalLM.forward`,  you can safely ignore this message.
+[INFO|trainer.py:2957] 2026-12-12 18:58:52,973 >> 
+***** Running Evaluation *****
+[INFO|trainer.py:2959] 2026-12-12 18:58:52,974 >>   Num examples = 120
+[INFO|trainer.py:2962] 2026-12-12 18:58:52,974 >>   Batch size = 2
+/usr/local/lib/python3.12/dist-packages/nvidia_cutlass_dsl/dsl_packages/cutlass/base_dsl/dsl.py:2309: UserWarning: Argument aux_data (position 18) cannot be converted to a JitArgument for function 'cutlass___call___flash_attncuteflash_fwd_sm100FlashAttentionForwardSm100_object_at__Tensorgmemoi64i641_Tensorgmemoi64i641_Tensorgmemoi64i641_Tensorgmemoi64i641_None_0125_Tensorgmem'. Its type `<class 'flash_attn.cute.utils.AuxData'>` is not supported. If the value is known at compile time, annotate it: `aux_data: Constexpr`. Otherwise, implement the `JitArgument` or `DynamicExpression` protocol for type `<class 'flash_attn.cute.utils.AuxData'>`, or register a custom argument adapter.
+  exe_args, func_types, adapted_args = self.generate_mlir_function_types(
+
+
+  0%|          | 0/60 [00:00<?, ?it/s][A
+
+  3%|▎         | 2/60 [00:00<00:03, 15.48it/s][A
+
+  7%|▋         | 4/60 [00:00<00:04, 12.58it/s][A
+
+ 10%|█         | 6/60 [00:00<00:05, 10.69it/s][A
+
+ 13%|█▎        | 8/60 [00:01<00:07,  6.52it/s][A
+
+ 17%|█▋        | 10/60 [00:01<00:06,  7.55it/s][A/usr/local/lib/python3.12/dist-packages/nvidia_cutlass_dsl/dsl_packages/cutlass/base_dsl/dsl.py:2309: UserWarning: Argument aux_data (position 18) cannot be converted to a JitArgument for function 'cutlass___call___flash_attncuteflash_fwd_sm100FlashAttentionForwardSm100_object_at__Tensorgmemoi64i64i641_Tensorgmemoi64i64i641_Tensorgmemoi64i64i641_Tensorgmemoi64i64i641_None_012'. Its type `<class 'flash_attn.cute.utils.AuxData'>` is not supported. If the value is known at compile time, annotate it: `aux_data: Constexpr`. Otherwise, implement the `JitArgument` or `DynamicExpression` protocol for type `<class 'flash_attn.cute.utils.AuxData'>`, or register a custom argument adapter.
+  exe_args, func_types, adapted_args = self.generate_mlir_function_types(
+
+
+ 18%|█▊        | 11/60 [00:08<01:19,  1.63s/it][A
+
+ 22%|██▏       | 13/60 [00:08<00:49,  1.06s/it][A
+
+ 25%|██▌       | 15/60 [00:08<00:32,  1.39it/s][A
+
+ 28%|██▊       | 17/60 [00:09<00:21,  1.97it/s][A
+
+ 32%|███▏      | 19/60 [00:09<00:15,  2.70it/s][A
+
+ 35%|███▌      | 21/60 [00:09<00:10,  3.59it/s][A
+
+ 38%|███▊      | 23/60 [00:09<00:08,  4.58it/s][A
+
+ 42%|████▏     | 25/60 [00:09<00:06,  5.64it/s][A
+
+ 45%|████▌     | 27/60 [00:09<00:05,  6.55it/s][A
+
+ 48%|████▊     | 29/60 [00:10<00:04,  7.53it/s][A
+
+ 52%|█████▏    | 31/60 [00:10<00:03,  8.05it/s][A
+
+ 55%|█████▌    | 33/60 [00:10<00:03,  8.85it/s][A
+
+ 58%|█████▊    | 35/60 [00:10<00:02,  9.53it/s][A
+
+ 62%|██████▏   | 37/60 [00:10<00:02, 10.02it/s][A
+
+ 65%|██████▌   | 39/60 [00:11<00:02, 10.40it/s][A
+
+ 68%|██████▊   | 41/60 [00:11<00:01, 11.00it/s][A
+
+ 72%|███████▏  | 43/60 [00:11<00:01, 11.21it/s][A
+
+ 75%|███████▌  | 45/60 [00:11<00:01, 11.59it/s][A
+
+ 78%|███████▊  | 47/60 [00:11<00:01, 12.20it/s][A
+
+ 82%|████████▏ | 49/60 [00:11<00:00, 12.78it/s][A
+
+ 85%|████████▌ | 51/60 [00:11<00:00, 12.75it/s][A
+
+ 88%|████████▊ | 53/60 [00:12<00:00, 13.26it/s][A
+
+ 92%|█████████▏| 55/60 [00:12<00:00, 13.75it/s][A
+
+ 95%|█████████▌| 57/60 [00:12<00:00, 14.17it/s][A
+
+ 98%|█████████▊| 59/60 [00:12<00:00, 14.43it/s][A
+                                               
+
+                                               
+[A{'eval_loss': '0.005238', 'eval_model_preparation_time': '0.0078', 'eval_runtime': '21', 'eval_samples_per_second': '5.714', 'eval_steps_per_second': '2.857', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 29962, 'eval_num_attended_tokens_seen': '2.663e+05', 'eval_entropy': '0.003294', 'eval_mean_token_accuracy': '0.9987', 'epoch': '1'}
+
+ 50%|█████     | 38/76 [01:42<00:30,  1.23it/s]
+
+100%|██████████| 60/60 [00:12<00:00, 14.43it/s][A
+
+                                               [A[INFO|tokenization_utils_base.py:3417] 2026-12-12 18:59:14,045 >> chat template saved in /mnt/halo/checkpoints/gptoss_20b_specclarify_baseten/checkpoint-38/chat_template.jinja
+[INFO|tokenization_utils_base.py:2154] 2026-12-12 18:59:14,047 >> tokenizer config file saved in /mnt/halo/checkpoints/gptoss_20b_specclarify_baseten/checkpoint-38/tokenizer_config.json
+[INFO|configuration_utils.py:1037] 2026-12-12 18:59:14,795 >> loading configuration file config.json from cache at /mnt/halo/hf/hub/models--openai--gpt-oss-20b/snapshots/6cee5e81ee83917806bbde320786a8fb61efebee/config.json
+[INFO|configuration_utils.py:1109] 2026-12-12 18:59:14,797 >> Model config GptOssConfig {
+  "architectures": [
+    "GptOssForCausalLM"
+  ],
+  "attention_bias": true,
+  "attention_dropout": 0.0,
+  "bos_token_id": null,
+  "eos_token_id": 200002,
+  "experts_per_token": 4,
+  "head_dim": 64,
+  "hidden_act": "silu",
+  "hidden_size": 2880,
+  "initial_context_length": 4096,
+  "initializer_range": 0.02,
+  "intermediate_size": 2880,
+  "layer_types": [
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 131072,
+  "model_type": "gpt_oss",
+  "num_attention_heads": 64,
+  "num_experts_per_tok": 4,
+  "num_hidden_layers": 24,
+  "num_key_value_heads": 8,
+  "num_local_experts": 32,
+  "output_router_logits": false,
+  "pad_token_id": 199999,
+  "quantization_config": {
+    "modules_to_not_convert": [
+      "model.layers.*.self_attn",
+      "model.layers.*.mlp.router",
+      "model.embed_tokens",
+      "lm_head"
+    ],
+    "quant_method": "mxfp4"
+  },
+  "rms_norm_eps": 1e-05,
+  "rope_parameters": {
+    "beta_fast": 32.0,
+    "beta_slow": 1.0,
+    "factor": 32.0,
+    "original_max_position_embeddings": 4096,
+    "rope_theta": 150000,
+    "rope_type": "yarn",
+    "truncate": false
+  },
+  "router_aux_loss_coef": 0.9,
+  "sliding_window": 128,
+  "swiglu_alpha": 1.702,
+  "swiglu_limit": 7.0,
+  "tie_word_embeddings": false,
+  "transformers_version": "5.24.1",
+  "use_cache": true,
+  "vocab_size": 201088
+}
+
+12/12/2026 18:59:14 - INFO - halo.checkpoint.parallel.adapters - Saved PEFT adapters to /mnt/halo/checkpoints/gptoss_20b_specclarify_baseten/checkpoint-38
+12/12/2026 18:59:14 - INFO - halo.checkpoint.parallel.sidecars - ✓ Persisted LR scheduler to /mnt/halo/checkpoints/gptoss_20b_specclarify_baseten/checkpoint-38
+
+ 51%|█████▏    | 39/76 [01:44<04:40,  7.57s/it]
+ 53%|█████▎    | 40/76 [01:45<03:21,  5.60s/it]
+                                               
+{'loss': '0.002641', 'grad_norm': '0.3572', 'learning_rate': '8.919e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 31563, 'num_attended_tokens_seen': '3.003e+05', 'entropy': '0.002507', 'mean_token_accuracy': '0.9989', 'epoch': '1.053'}
+
+ 53%|█████▎    | 40/76 [01:45<03:21,  5.60s/it]
+ 54%|█████▍    | 41/76 [01:46<02:27,  4.21s/it]
+ 55%|█████▌    | 42/76 [01:47<01:49,  3.23s/it]
+ 57%|█████▋    | 43/76 [01:48<01:24,  2.55s/it]
+ 58%|█████▊    | 44/76 [01:49<01:06,  2.06s/it]
+ 59%|█████▉    | 45/76 [01:50<00:53,  1.72s/it]
+                                               
+{'loss': '0.001688', 'grad_norm': '0.1183', 'learning_rate': '7.143e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 35335, 'num_attended_tokens_seen': '3.38e+05', 'entropy': '0.002755', 'mean_token_accuracy': '0.9997', 'epoch': '1.187'}
+
+ 59%|█████▉    | 45/76 [01:50<00:53,  1.72s/it]
+ 61%|██████    | 46/76 [01:51<00:45,  1.52s/it]
+ 62%|██████▏   | 47/76 [01:52<00:39,  1.35s/it]
+ 63%|██████▎   | 48/76 [01:53<00:34,  1.22s/it]
+ 64%|██████▍   | 49/76 [01:54<00:30,  1.14s/it]
+ 66%|██████▌   | 50/76 [01:55<00:27,  1.07s/it]
+                                               
+{'loss': '0.0007646', 'grad_norm': '0.1039', 'learning_rate': '5.387e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 39314, 'num_attended_tokens_seen': '3.761e+05', 'entropy': '0.002434', 'mean_token_accuracy': '1', 'epoch': '1.32'}
+
+ 66%|██████▌   | 50/76 [01:55<00:27,  1.07s/it]
+ 67%|██████▋   | 51/76 [01:56<00:25,  1.04s/it]
+ 68%|██████▊   | 52/76 [01:57<00:24,  1.01s/it]
+ 70%|██████▉   | 53/76 [01:58<00:22,  1.01it/s]
+ 71%|███████   | 54/76 [01:59<00:21,  1.02it/s]
+ 72%|███████▏  | 55/76 [02:00<00:20,  1.02it/s]
+                                               
+{'loss': '0.0002675', 'grad_norm': '0.01519', 'learning_rate': '3.75e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 43454, 'num_attended_tokens_seen': '4.143e+05', 'entropy': '0.001383', 'mean_token_accuracy': '1', 'epoch': '1.453'}
+
+ 72%|███████▏  | 55/76 [02:00<00:20,  1.02it/s]
+ 74%|███████▎  | 56/76 [02:00<00:19,  1.04it/s]
+ 75%|███████▌  | 57/76 [02:01<00:18,  1.05it/s]
+ 76%|███████▋  | 58/76 [02:02<00:17,  1.05it/s]
+ 78%|███████▊  | 59/76 [02:03<00:16,  1.06it/s]
+ 79%|███████▉  | 60/76 [02:04<00:15,  1.07it/s]
+                                               
+{'loss': '0.0002994', 'grad_norm': '0.03361', 'learning_rate': '2.324e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 47663, 'num_attended_tokens_seen': '4.527e+05', 'entropy': '0.001382', 'mean_token_accuracy': '1', 'epoch': '1.587'}
+
+ 79%|███████▉  | 60/76 [02:04<00:15,  1.07it/s]
+ 80%|████████  | 61/76 [02:05<00:14,  1.06it/s]
+ 82%|████████▏ | 62/76 [02:06<00:13,  1.07it/s]
+ 83%|████████▎ | 63/76 [02:07<00:12,  1.07it/s]
+ 84%|████████▍ | 64/76 [02:08<00:11,  1.07it/s]
+ 86%|████████▌ | 65/76 [02:09<00:10,  1.05it/s]
+                                               
+{'loss': '0.0003381', 'grad_norm': '0.02898', 'learning_rate': '1.191e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 51501, 'num_attended_tokens_seen': '4.904e+05', 'entropy': '0.001301', 'mean_token_accuracy': '1', 'epoch': '1.72'}
+
+ 86%|████████▌ | 65/76 [02:09<00:10,  1.05it/s]
+ 87%|████████▋ | 66/76 [02:10<00:09,  1.06it/s]
+ 88%|████████▊ | 67/76 [02:11<00:08,  1.04it/s]
+ 89%|████████▉ | 68/76 [02:12<00:07,  1.03it/s]
+ 91%|█████████ | 69/76 [02:13<00:06,  1.02it/s]
+ 92%|█████████▏| 70/76 [02:15<00:07,  1.19s/it]
+                                               
+{'loss': '0.0001134', 'grad_norm': '0.008148', 'learning_rate': '4.125e-06', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 55461, 'num_attended_tokens_seen': '5.284e+05', 'entropy': '0.0007239', 'mean_token_accuracy': '1', 'epoch': '1.853'}
+
+ 92%|█████████▏| 70/76 [02:15<00:07,  1.19s/it]
+ 93%|█████████▎| 71/76 [02:15<00:05,  1.11s/it]
+ 95%|█████████▍| 72/76 [02:16<00:04,  1.06s/it]
+ 96%|█████████▌| 73/76 [02:17<00:03,  1.03s/it]
+ 97%|█████████▋| 74/76 [02:18<00:02,  1.01s/it]
+ 99%|█████████▊| 75/76 [02:19<00:00,  1.00it/s]
+                                               
+{'loss': '0.0005225', 'grad_norm': '0.1513', 'learning_rate': '3.396e-07', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 59559, 'num_attended_tokens_seen': '5.666e+05', 'entropy': '0.001611', 'mean_token_accuracy': '0.9998', 'epoch': '1.987'}
+
+ 99%|█████████▊| 75/76 [02:19<00:00,  1.00it/s]
+100%|██████████| 76/76 [02:20<00:00,  1.14it/s][INFO|trainer.py:1207] 2026-12-12 18:59:51,938 >> The following columns in the Evaluation set don't have a corresponding argument in `PeftModelForCausalLM.forward` and have been ignored: attention_mask. If attention_mask are not expected by `PeftModelForCausalLM.forward`,  you can safely ignore this message.
+[INFO|trainer.py:2957] 2026-12-12 18:59:51,945 >> 
+***** Running Evaluation *****
+[INFO|trainer.py:2959] 2026-12-12 18:59:51,946 >>   Num examples = 120
+[INFO|trainer.py:2962] 2026-12-12 18:59:51,946 >>   Batch size = 2
+
+
+  0%|          | 0/60 [00:00<?, ?it/s][A
+
+  5%|▌         | 3/60 [00:00<00:02, 20.48it/s][A
+
+ 10%|█         | 6/60 [00:00<00:03, 16.30it/s][A
+
+ 13%|█▎        | 8/60 [00:00<00:03, 15.49it/s][A
+
+ 17%|█▋        | 10/60 [00:00<00:03, 15.33it/s][A
+
+ 20%|██        | 12/60 [00:00<00:03, 15.50it/s][A
+
+ 23%|██▎       | 14/60 [00:00<00:02, 15.49it/s][A
+
+ 27%|██▋       | 16/60 [00:01<00:02, 15.46it/s][A
+
+ 30%|███       | 18/60 [00:01<00:02, 15.53it/s][A
+
+ 33%|███▎      | 20/60 [00:01<00:02, 15.55it/s][A
+
+ 37%|███▋      | 22/60 [00:01<00:02, 15.62it/s][A
+
+ 40%|████      | 24/60 [00:01<00:02, 15.65it/s][A
+
+ 43%|████▎     | 26/60 [00:01<00:02, 15.57it/s][A
+
+ 47%|████▋     | 28/60 [00:01<00:02, 14.66it/s][A
+
+ 50%|█████     | 30/60 [00:01<00:02, 14.54it/s][A
+
+ 53%|█████▎    | 32/60 [00:02<00:01, 14.96it/s][A
+
+ 57%|█████▋    | 34/60 [00:02<00:01, 15.15it/s][A
+
+ 60%|██████    | 36/60 [00:02<00:01, 15.24it/s][A
+
+ 63%|██████▎   | 38/60 [00:02<00:01, 15.32it/s][A
+
+ 67%|██████▋   | 40/60 [00:02<00:01, 15.35it/s][A
+
+ 70%|███████   | 42/60 [00:02<00:01, 15.41it/s][A
+
+ 73%|███████▎  | 44/60 [00:02<00:01, 15.47it/s][A
+
+ 77%|███████▋  | 46/60 [00:02<00:00, 15.65it/s][A
+
+ 80%|████████  | 48/60 [00:03<00:00, 15.65it/s][A
+
+ 83%|████████▎ | 50/60 [00:03<00:00, 15.71it/s][A
+
+ 87%|████████▋ | 52/60 [00:03<00:00, 15.67it/s][A
+
+ 90%|█████████ | 54/60 [00:03<00:00, 15.75it/s][A
+
+ 93%|█████████▎| 56/60 [00:03<00:00, 15.36it/s][A
+
+ 97%|█████████▋| 58/60 [00:03<00:00, 15.35it/s][A
+
+100%|██████████| 60/60 [00:04<00:00, 11.93it/s][A
+                                               
+
+                                               
+[A{'eval_loss': '0.004294', 'eval_model_preparation_time': '0.0078', 'eval_runtime': '4.538', 'eval_samples_per_second': '26.44', 'eval_steps_per_second': '13.22', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 59924, 'eval_num_attended_tokens_seen': '5.666e+05', 'eval_entropy': '0.001731', 'eval_mean_token_accuracy': '0.9989', 'epoch': '2'}
+
+100%|██████████| 76/76 [02:24<00:00,  1.14it/s]
+
+100%|██████████| 60/60 [00:04<00:00, 11.93it/s][A
+
+                                               [A[INFO|tokenization_utils_base.py:3417] 2026-12-12 18:59:56,551 >> chat template saved in /mnt/halo/checkpoints/gptoss_20b_specclarify_baseten/checkpoint-76/chat_template.jinja
+[INFO|tokenization_utils_base.py:2154] 2026-12-12 18:59:56,552 >> tokenizer config file saved in /mnt/halo/checkpoints/gptoss_20b_specclarify_baseten/checkpoint-76/tokenizer_config.json
+[INFO|configuration_utils.py:1037] 2026-12-12 18:59:57,139 >> loading configuration file config.json from cache at /mnt/halo/hf/hub/models--openai--gpt-oss-20b/snapshots/6cee5e81ee83917806bbde320786a8fb61efebee/config.json
+[INFO|configuration_utils.py:1109] 2026-12-12 18:59:57,141 >> Model config GptOssConfig {
+  "architectures": [
+    "GptOssForCausalLM"
+  ],
+  "attention_bias": true,
+  "attention_dropout": 0.0,
+  "bos_token_id": null,
+  "eos_token_id": 200002,
+  "experts_per_token": 4,
+  "head_dim": 64,
+  "hidden_act": "silu",
+  "hidden_size": 2880,
+  "initial_context_length": 4096,
+  "initializer_range": 0.02,
+  "intermediate_size": 2880,
+  "layer_types": [
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 131072,
+  "model_type": "gpt_oss",
+  "num_attention_heads": 64,
+  "num_experts_per_tok": 4,
+  "num_hidden_layers": 24,
+  "num_key_value_heads": 8,
+  "num_local_experts": 32,
+  "output_router_logits": false,
+  "pad_token_id": 199999,
+  "quantization_config": {
+    "modules_to_not_convert": [
+      "model.layers.*.self_attn",
+      "model.layers.*.mlp.router",
+      "model.embed_tokens",
+      "lm_head"
+    ],
+    "quant_method": "mxfp4"
+  },
+  "rms_norm_eps": 1e-05,
+  "rope_parameters": {
+    "beta_fast": 32.0,
+    "beta_slow": 1.0,
+    "factor": 32.0,
+    "original_max_position_embeddings": 4096,
+    "rope_theta": 150000,
+    "rope_type": "yarn",
+    "truncate": false
+  },
+  "router_aux_loss_coef": 0.9,
+  "sliding_window": 128,
+  "swiglu_alpha": 1.702,
+  "swiglu_limit": 7.0,
+  "tie_word_embeddings": false,
+  "transformers_version": "5.24.1",
+  "use_cache": true,
+  "vocab_size": 201088
+}
+
+12/12/2026 18:59:57 - INFO - halo.checkpoint.parallel.adapters - Saved PEFT adapters to /mnt/halo/checkpoints/gptoss_20b_specclarify_baseten/checkpoint-76
+12/12/2026 18:59:57 - INFO - halo.checkpoint.parallel.sidecars - ✓ Persisted LR scheduler to /mnt/halo/checkpoints/gptoss_20b_specclarify_baseten/checkpoint-76
+[INFO|trainer.py:2003] 2026-12-12 18:59:57,180 >> 
+
+Training completed. Do not forget to share your model on huggingface.co/models =)
+
+
+
+                                               
+{'train_runtime': '145.6', 'train_samples_per_second': '8.239', 'train_steps_per_second': '0.522', 'train_loss': '0.01142', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 59924, 'epoch': '2'}
+
+100%|██████████| 76/76 [02:25<00:00,  1.14it/s]
+100%|██████████| 76/76 [02:25<00:00,  1.92s/it]
+12/12/2026 18:59:57 - INFO - halo.trainers.distributed_trainer - ✓ Released 24 DeepEP layers, freed 0 buffers
+12/12/2026 18:59:57 - INFO - halo.entrypoints.script - SFT training completed successfully!
+
+/usr/local/lib/python3.12/dist-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing` is deprecated and will be removed in v6. Use `activation_checkpointing` instead.
+  warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+[INFO|training_args.py:1845] 2026-12-12 18:56:13,634 >> PyTorch: setting up devices

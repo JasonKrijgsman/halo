@@ -1,0 +1,73 @@
+{
+  "protocol": "halo_gptoss_20b_specclarify_v1",
+  "baseten_endpoint": "https://inference.baseten.co/v1/chat/completions",
+  "baseten_models": [
+    "openai/gpt-oss-120b",
+    "deepseek-ai/DeepSeek-V4.1-Flash"
+  ],
+  "baseten_api_calls": 922,
+  "prompt_tokens": 220674,
+  "completion_tokens": 527947,
+  "spent_usd": 0.67501,
+  "hard_cap_usd": 3.0,
+  "dedicated_inference_touched": false,
+  "baseten_audit_verified_rate_pct": 85.1,
+  "zero_domain_overlap_verified": true,
+  "splits": {
+    "train": {
+      "count": 600,
+      "domains": [
+        "k8s_hpa",
+        "kafka_topic",
+        "nginx_rate_limit",
+        "postgres_pool",
+        "redis_eviction",
+        "s3_lifecycle"
+      ],
+      "status_counts": {
+        "actionable": 240,
+        "needs_clarification": 240,
+        "contradictory": 120
+      }
+    },
+    "train_template_control": {
+      "count": 600,
+      "domains": [
+        "k8s_hpa",
+        "kafka_topic",
+        "nginx_rate_limit",
+        "postgres_pool",
+        "redis_eviction",
+        "s3_lifecycle"
+      ]
+    },
+    "dev": {
+      "count": 120,
+      "domains": [
+        "celery_queue",
+        "jwt_oauth"
+      ],
+      "status_counts": {
+        "contradictory": 24,
+        "needs_clarification": 48,
+        "actionable": 48
+      }
+    },
+    "test_unseen_domains": {
+      "count": 300,
+      "domains": [
+        "clickhouse_mergetree",
+        "envoy_circuit_breaker"
+      ],
+      "status_counts": {
+        "needs_clarification": 120,
+        "actionable": 120,
+        "contradictory": 60
+      }
+    },
+    "test_general_regression_128": {
+      "count": 128
+    }
+  },
+  "elapsed_seconds": 384.5
+}

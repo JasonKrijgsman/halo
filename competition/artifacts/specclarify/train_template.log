@@ -1,0 +1,330 @@
+-12 19:01:29,793 >> loading configuration file config.json from cache at /mnt/halo/hf/hub/models--openai--gpt-oss-20b/snapshots/6cee5e81ee83917806bbde320786a8fb61efebee/config.json
+[INFO|configuration_utils.py:1109] 2026-12-12 19:01:29,795 >> Model config GptOssConfig {
+  "architectures": [
+    "GptOssForCausalLM"
+  ],
+  "attention_bias": true,
+  "attention_dropout": 0.0,
+  "bos_token_id": null,
+  "eos_token_id": 200002,
+  "experts_per_token": 4,
+  "head_dim": 64,
+  "hidden_act": "silu",
+  "hidden_size": 2880,
+  "initial_context_length": 4096,
+  "initializer_range": 0.02,
+  "intermediate_size": 2880,
+  "layer_types": [
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 131072,
+  "model_type": "gpt_oss",
+  "num_attention_heads": 64,
+  "num_experts_per_tok": 4,
+  "num_hidden_layers": 24,
+  "num_key_value_heads": 8,
+  "num_local_experts": 32,
+  "output_router_logits": false,
+  "pad_token_id": 199999,
+  "quantization_config": {
+    "modules_to_not_convert": [
+      "model.layers.*.self_attn",
+      "model.layers.*.mlp.router",
+      "model.embed_tokens",
+      "lm_head"
+    ],
+    "quant_method": "mxfp4"
+  },
+  "rms_norm_eps": 1e-05,
+  "rope_parameters": {
+    "beta_fast": 32.0,
+    "beta_slow": 1.0,
+    "factor": 32.0,
+    "original_max_position_embeddings": 4096,
+    "rope_theta": 150000,
+    "rope_type": "yarn",
+    "truncate": false
+  },
+  "router_aux_loss_coef": 0.9,
+  "sliding_window": 128,
+  "swiglu_alpha": 1.702,
+  "swiglu_limit": 7.0,
+  "tie_word_embeddings": false,
+  "transformers_version": "5.24.1",
+  "use_cache": true,
+  "vocab_size": 201088
+}
+
+12/12/2026 19:01:29 - INFO - halo.checkpoint.parallel.adapters - Saved PEFT adapters to /mnt/halo/checkpoints/gptoss_20b_specclarify_template/checkpoint-38
+12/12/2026 19:01:29 - INFO - halo.checkpoint.parallel.sidecars - ✓ Persisted LR scheduler to /mnt/halo/checkpoints/gptoss_20b_specclarify_template/checkpoint-38
+
+ 51%|█████▏    | 39/76 [00:45<01:43,  2.80s/it]
+ 53%|█████▎    | 40/76 [00:46<01:21,  2.27s/it]
+                                               
+{'loss': '7.921e-05', 'grad_norm': '0.004628', 'learning_rate': '8.919e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 31439, 'num_attended_tokens_seen': '2.953e+05', 'entropy': '0.0006158', 'mean_token_accuracy': '1', 'epoch': '1.053'}
+
+ 53%|█████▎    | 40/76 [00:46<01:21,  2.27s/it]
+ 54%|█████▍    | 41/76 [00:47<01:05,  1.88s/it]
+ 55%|█████▌    | 42/76 [00:48<00:54,  1.59s/it]
+ 57%|█████▋    | 43/76 [00:49<00:46,  1.40s/it]
+ 58%|█████▊    | 44/76 [00:50<00:40,  1.26s/it]
+ 59%|█████▉    | 45/76 [00:51<00:36,  1.17s/it]
+                                               
+{'loss': '5.032e-05', 'grad_norm': '0.008761', 'learning_rate': '7.143e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 35394, 'num_attended_tokens_seen': '3.327e+05', 'entropy': '0.0003963', 'mean_token_accuracy': '1', 'epoch': '1.187'}
+
+ 59%|█████▉    | 45/76 [00:51<00:36,  1.17s/it]
+ 61%|██████    | 46/76 [00:52<00:33,  1.10s/it]
+ 62%|██████▏   | 47/76 [00:53<00:30,  1.05s/it]
+ 63%|██████▎   | 48/76 [00:54<00:28,  1.01s/it]
+ 64%|██████▍   | 49/76 [00:55<00:26,  1.01it/s]
+ 66%|██████▌   | 50/76 [00:55<00:25,  1.04it/s]
+                                               
+{'loss': '6.866e-05', 'grad_norm': '0.007272', 'learning_rate': '5.387e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 39432, 'num_attended_tokens_seen': '3.701e+05', 'entropy': '0.0003735', 'mean_token_accuracy': '1', 'epoch': '1.32'}
+
+ 66%|██████▌   | 50/76 [00:55<00:25,  1.04it/s]
+ 67%|██████▋   | 51/76 [00:56<00:23,  1.05it/s]
+ 68%|██████▊   | 52/76 [00:57<00:22,  1.05it/s]
+ 70%|██████▉   | 53/76 [00:58<00:22,  1.04it/s]
+ 71%|███████   | 54/76 [00:59<00:20,  1.06it/s]
+ 72%|███████▏  | 55/76 [01:00<00:19,  1.07it/s]
+                                               
+{'loss': '0.0003619', 'grad_norm': '0.09407', 'learning_rate': '3.75e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 43440, 'num_attended_tokens_seen': '4.075e+05', 'entropy': '0.0006753', 'mean_token_accuracy': '0.9998', 'epoch': '1.453'}
+
+ 72%|███████▏  | 55/76 [01:00<00:19,  1.07it/s]
+ 74%|███████▎  | 56/76 [01:01<00:18,  1.08it/s]
+ 75%|███████▌  | 57/76 [01:02<00:17,  1.08it/s]
+ 76%|███████▋  | 58/76 [01:03<00:16,  1.07it/s]
+ 78%|███████▊  | 59/76 [01:04<00:15,  1.07it/s]
+ 79%|███████▉  | 60/76 [01:05<00:14,  1.08it/s]
+                                               
+{'loss': '0.0001817', 'grad_norm': '0.03113', 'learning_rate': '2.324e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 47681, 'num_attended_tokens_seen': '4.451e+05', 'entropy': '0.0004635', 'mean_token_accuracy': '1', 'epoch': '1.587'}
+
+ 79%|███████▉  | 60/76 [01:05<00:14,  1.08it/s]
+ 80%|████████  | 61/76 [01:06<00:13,  1.08it/s]
+ 82%|████████▏ | 62/76 [01:07<00:12,  1.08it/s]
+ 83%|████████▎ | 63/76 [01:08<00:12,  1.07it/s]
+ 84%|████████▍ | 64/76 [01:08<00:11,  1.07it/s]
+ 86%|████████▌ | 65/76 [01:09<00:10,  1.08it/s]
+                                               
+{'loss': '2.763e-05', 'grad_norm': '0.004304', 'learning_rate': '1.191e-05', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 51608, 'num_attended_tokens_seen': '4.825e+05', 'entropy': '0.000241', 'mean_token_accuracy': '1', 'epoch': '1.72'}
+
+ 86%|████████▌ | 65/76 [01:09<00:10,  1.08it/s]
+ 87%|████████▋ | 66/76 [01:10<00:09,  1.09it/s]
+ 88%|████████▊ | 67/76 [01:11<00:08,  1.05it/s]
+ 89%|████████▉ | 68/76 [01:12<00:07,  1.07it/s]
+ 91%|█████████ | 69/76 [01:13<00:06,  1.06it/s]
+ 92%|█████████▏| 70/76 [01:14<00:05,  1.07it/s]
+                                               
+{'loss': '2.841e-05', 'grad_norm': '0.002438', 'learning_rate': '4.125e-06', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 55476, 'num_attended_tokens_seen': '5.198e+05', 'entropy': '0.0002495', 'mean_token_accuracy': '1', 'epoch': '1.853'}
+
+ 92%|█████████▏| 70/76 [01:14<00:05,  1.07it/s]
+ 93%|█████████▎| 71/76 [01:15<00:04,  1.09it/s]
+ 95%|█████████▍| 72/76 [01:16<00:03,  1.10it/s]
+ 96%|█████████▌| 73/76 [01:17<00:02,  1.11it/s]
+ 97%|█████████▋| 74/76 [01:18<00:01,  1.10it/s]
+ 99%|█████████▊| 75/76 [01:19<00:00,  1.09it/s]
+                                               
+{'loss': '2.829e-05', 'grad_norm': '0.001276', 'learning_rate': '3.396e-07', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 59522, 'num_attended_tokens_seen': '5.574e+05', 'entropy': '0.000234', 'mean_token_accuracy': '1', 'epoch': '1.987'}
+
+ 99%|█████████▊| 75/76 [01:19<00:00,  1.09it/s]
+100%|██████████| 76/76 [01:19<00:00,  1.25it/s][INFO|trainer.py:1207] 2026-12-12 19:02:05,360 >> The following columns in the Evaluation set don't have a corresponding argument in `PeftModelForCausalLM.forward` and have been ignored: attention_mask. If attention_mask are not expected by `PeftModelForCausalLM.forward`,  you can safely ignore this message.
+[INFO|trainer.py:2957] 2026-12-12 19:02:05,373 >> 
+***** Running Evaluation *****
+[INFO|trainer.py:2959] 2026-12-12 19:02:05,373 >>   Num examples = 120
+[INFO|trainer.py:2962] 2026-12-12 19:02:05,373 >>   Batch size = 2
+
+
+  0%|          | 0/60 [00:00<?, ?it/s][A
+
+  5%|▌         | 3/60 [00:00<00:02, 22.11it/s][A
+
+ 10%|█         | 6/60 [00:00<00:03, 17.19it/s][A
+
+ 13%|█▎        | 8/60 [00:00<00:03, 16.24it/s][A
+
+ 17%|█▋        | 10/60 [00:00<00:03, 15.50it/s][A
+
+ 20%|██        | 12/60 [00:00<00:03, 15.63it/s][A
+
+ 23%|██▎       | 14/60 [00:00<00:02, 15.42it/s][A
+
+ 27%|██▋       | 16/60 [00:01<00:02, 15.28it/s][A
+
+ 30%|███       | 18/60 [00:01<00:02, 15.25it/s][A
+
+ 33%|███▎      | 20/60 [00:01<00:02, 15.45it/s][A
+
+ 37%|███▋      | 22/60 [00:01<00:02, 15.57it/s][A
+
+ 40%|████      | 24/60 [00:01<00:02, 15.67it/s][A
+
+ 43%|████▎     | 26/60 [00:01<00:02, 15.76it/s][A
+
+ 47%|████▋     | 28/60 [00:01<00:02, 15.86it/s][A
+
+ 50%|█████     | 30/60 [00:01<00:02, 14.59it/s][A
+
+ 53%|█████▎    | 32/60 [00:02<00:01, 14.94it/s][A
+
+ 57%|█████▋    | 34/60 [00:02<00:01, 15.24it/s][A
+
+ 60%|██████    | 36/60 [00:02<00:01, 15.42it/s][A
+
+ 63%|██████▎   | 38/60 [00:02<00:01, 15.62it/s][A
+
+ 67%|██████▋   | 40/60 [00:02<00:01, 15.71it/s][A
+
+ 70%|███████   | 42/60 [00:02<00:01, 15.74it/s][A
+
+ 73%|███████▎  | 44/60 [00:02<00:01, 15.78it/s][A
+
+ 77%|███████▋  | 46/60 [00:02<00:00, 15.94it/s][A
+
+ 80%|████████  | 48/60 [00:03<00:00, 15.90it/s][A
+
+ 83%|████████▎ | 50/60 [00:03<00:00, 15.91it/s][A
+
+ 87%|████████▋ | 52/60 [00:03<00:00, 16.05it/s][A
+
+ 90%|█████████ | 54/60 [00:03<00:00, 16.27it/s][A
+
+ 93%|█████████▎| 56/60 [00:03<00:00, 16.43it/s][A
+
+ 97%|█████████▋| 58/60 [00:03<00:00, 16.41it/s][A
+
+100%|██████████| 60/60 [00:03<00:00, 14.43it/s][A
+                                               
+
+                                               
+[A{'eval_loss': '0.0005731', 'eval_model_preparation_time': '0.0106', 'eval_runtime': '4.201', 'eval_samples_per_second': '28.57', 'eval_steps_per_second': '14.28', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 59924, 'eval_num_attended_tokens_seen': '5.574e+05', 'eval_entropy': '0.001014', 'eval_mean_token_accuracy': '0.9997', 'epoch': '2'}
+
+100%|██████████| 76/76 [01:23<00:00,  1.25it/s]
+
+100%|██████████| 60/60 [00:03<00:00, 14.43it/s][A
+
+                                               [A[INFO|tokenization_utils_base.py:3417] 2026-12-12 19:02:09,637 >> chat template saved in /mnt/halo/checkpoints/gptoss_20b_specclarify_template/checkpoint-76/chat_template.jinja
+[INFO|tokenization_utils_base.py:2154] 2026-12-12 19:02:09,638 >> tokenizer config file saved in /mnt/halo/checkpoints/gptoss_20b_specclarify_template/checkpoint-76/tokenizer_config.json
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+12/12/2026 19:02:10 - WARNING - huggingface_hub.utils._http - Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[INFO|configuration_utils.py:1037] 2026-12-12 19:02:10,206 >> loading configuration file config.json from cache at /mnt/halo/hf/hub/models--openai--gpt-oss-20b/snapshots/6cee5e81ee83917806bbde320786a8fb61efebee/config.json
+[INFO|configuration_utils.py:1109] 2026-12-12 19:02:10,208 >> Model config GptOssConfig {
+  "architectures": [
+    "GptOssForCausalLM"
+  ],
+  "attention_bias": true,
+  "attention_dropout": 0.0,
+  "bos_token_id": null,
+  "eos_token_id": 200002,
+  "experts_per_token": 4,
+  "head_dim": 64,
+  "hidden_act": "silu",
+  "hidden_size": 2880,
+  "initial_context_length": 4096,
+  "initializer_range": 0.02,
+  "intermediate_size": 2880,
+  "layer_types": [
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention",
+    "sliding_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 131072,
+  "model_type": "gpt_oss",
+  "num_attention_heads": 64,
+  "num_experts_per_tok": 4,
+  "num_hidden_layers": 24,
+  "num_key_value_heads": 8,
+  "num_local_experts": 32,
+  "output_router_logits": false,
+  "pad_token_id": 199999,
+  "quantization_config": {
+    "modules_to_not_convert": [
+      "model.layers.*.self_attn",
+      "model.layers.*.mlp.router",
+      "model.embed_tokens",
+      "lm_head"
+    ],
+    "quant_method": "mxfp4"
+  },
+  "rms_norm_eps": 1e-05,
+  "rope_parameters": {
+    "beta_fast": 32.0,
+    "beta_slow": 1.0,
+    "factor": 32.0,
+    "original_max_position_embeddings": 4096,
+    "rope_theta": 150000,
+    "rope_type": "yarn",
+    "truncate": false
+  },
+  "router_aux_loss_coef": 0.9,
+  "sliding_window": 128,
+  "swiglu_alpha": 1.702,
+  "swiglu_limit": 7.0,
+  "tie_word_embeddings": false,
+  "transformers_version": "5.24.1",
+  "use_cache": true,
+  "vocab_size": 201088
+}
+
+12/12/2026 19:02:10 - INFO - halo.checkpoint.parallel.adapters - Saved PEFT adapters to /mnt/halo/checkpoints/gptoss_20b_specclarify_template/checkpoint-76
+12/12/2026 19:02:10 - INFO - halo.checkpoint.parallel.sidecars - ✓ Persisted LR scheduler to /mnt/halo/checkpoints/gptoss_20b_specclarify_template/checkpoint-76
+[INFO|trainer.py:2003] 2026-12-12 19:02:10,259 >> 
+
+Training completed. Do not forget to share your model on huggingface.co/models =)
+
+
+
+                                               
+{'train_runtime': '84.55', 'train_samples_per_second': '14.19', 'train_steps_per_second': '0.899', 'train_loss': '0.009312', 'parallelism/dp_size': 1, 'parallelism/ep_size': 1, 'parallelism/num_ep_groups': 1, 'parallelism/grouped_gemm_only': '1', 'num_unmasked_output_tokens_seen': 59924, 'epoch': '2'}
+
+100%|██████████| 76/76 [01:24<00:00,  1.25it/s]
+100%|██████████| 76/76 [01:24<00:00,  1.11s/it]
+12/12/2026 19:02:10 - INFO - halo.trainers.distributed_trainer - ✓ Released 24 DeepEP layers, freed 0 buffers
+12/12/2026 19:02:10 - INFO - halo.entrypoints.script - SFT training completed successfully!
+
+/usr/local/lib/python3.12/dist-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing` is deprecated and will be removed in v6. Use `activation_checkpointing` instead.
+  warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+[INFO|training_args.py:1845] 2026-12-12 19:00:22,124 >> PyTorch: setting up devices
