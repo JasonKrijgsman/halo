@@ -353,7 +353,7 @@ def test_analyze_step_c_sweep_per_situation_sign_tests(tmp_path: Path) -> None:
 
 def test_lovable_bundle_fresh300_zero_leak_guard() -> None:
     import pytest
-    from competition.build_lovable_bundle import assert_zero_fresh300_leakage
+    from competition.build_lovable_bundle import _parse_judge_prompt_sections, assert_zero_fresh300_leakage
 
     fresh_ids = {"secret_repo_42", "blind-pkg_999"}
     assert_zero_fresh300_leakage({"episodes": [{"task_id": "click_2935"}]}, fresh_ids, "replay_episodes.json")
@@ -363,6 +363,17 @@ def test_lovable_bundle_fresh300_zero_leak_guard() -> None:
             fresh_ids,
             "judge_deck.json",
         )
+
+    sample_prompt = (
+        "### Task\nProblem Statement:\nFix off-by-one range check\nDetails here.\n\n"
+        "### Last Check After Final Edit\nStatus: passed\n12 passed in 0.05s\n\n"
+        "### Final Git Patch\n```diff\ndiff --git a/x.py b/x.py\n-    return a < b\n+    return a <= b\n```\n"
+    )
+    title, prob, chk, diff = _parse_judge_prompt_sections(sample_prompt)
+    assert title == "Fix off-by-one range check"
+    assert "Details here." in prob
+    assert "12 passed" in chk
+    assert "+    return a <= b" in diff
 
 
 

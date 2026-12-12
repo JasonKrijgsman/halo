@@ -1231,8 +1231,8 @@ def build_replay_episodes(data_root: Path) -> dict[str, Any]:
 def _parse_judge_prompt_sections(prompt_text: str) -> tuple[str, str, str, str]:
     """Extract (issue_title, problem_excerpt, last_check_excerpt, patch_diff) without full repo files."""
     prob_m = re.search(r"Problem Statement:\s*(.*?)\s*### Last Check After Final Edit", prompt_text, re.S)
-    chk_m = re.search(r"### Last Check After Final Edit\s*(.*?)\s*### Final Patch", prompt_text, re.S)
-    diff_m = re.search(r"### Final Patch\s*```(?:diff)?\s*\n(.*?)```", prompt_text, re.S)
+    chk_m = re.search(r"### Last Check After Final Edit\s*(.*?)\s*### Final (?:Git )?Patch", prompt_text, re.S)
+    diff_m = re.search(r"### Final (?:Git )?Patch\s*```(?:diff)?\s*\n(.*?)```", prompt_text, re.S)
 
     prob = (prob_m.group(1).strip() if prob_m else "").strip()
     title = prob.splitlines()[0].strip("# ").strip()[:140] if prob else "Issue description"
@@ -1328,6 +1328,8 @@ def build_judge_deck(data_root: Path) -> dict[str, Any]:
         pl = pl_by_id.get(rid) or {}
         p_txt = prompt_by_id.get(rid) or ""
         title, prob_ex, chk_ex, diff_ex = _parse_judge_prompt_sections(p_txt)
+        if not diff_ex.strip():
+            raise ValueError(f"Empty patch_diff parsed for non-empty judge card {rid}")
         repo_str = str(r.get("repo") or "")
         lic_entry = lic_map.get(repo_str) or {}
         spdx = lic_entry.get("spdx_license") or "OSI-Permissive (MIT / Apache-2.0 / BSD)"
