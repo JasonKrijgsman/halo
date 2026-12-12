@@ -249,15 +249,16 @@ def score_general_regression(model: Any, tokenizer: Any, items: list[dict[str, A
         enc = tokenizer(b_prompts, return_tensors="pt", padding=True, truncation=True, max_length=1024).to(device)
         gen = model.generate(
             **enc,
-            max_new_tokens=24,
+            max_new_tokens=96,
             do_sample=False,
             pad_token_id=tokenizer.pad_token_id,
         )
         new_toks = gen[:, enc["input_ids"].shape[1] :]
         outs = tokenizer.batch_decode(new_toks, skip_special_tokens=True)
         for txt, it in zip(outs, b_items):
-            nums = re.findall(r"-?\d+", txt)
-            pred = nums[-1] if nums else txt.strip()
+            clean_txt = txt.replace(",", "")
+            nums = re.findall(r"-?\d+", clean_txt)
+            pred = nums[-1] if nums else clean_txt.strip()
             if pred == str(it["expected"]).strip():
                 correct += 1
     return round(100.0 * correct / max(1, len(items)), 2)

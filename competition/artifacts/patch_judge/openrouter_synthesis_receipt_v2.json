@@ -1,0 +1,19 @@
+{
+  "total_jobs_attempted": 332,
+  "valid_nonempty_diffs": 205,
+  "openrouter_calls": 332,
+  "prompt_tokens": 1248320,
+  "completion_tokens": 170539,
+  "spent_usd": 0.56933,
+  "hard_cap_usd": 2.5,
+  "train_authors": [
+    "qwen/qwen3-coder",
+    "deepseek/deepseek-v3.2"
+  ],
+  "heldout_test_authors": [
+    "meta-llama/llama-3.3-70b-instruct",
+    "mistralai/codestral-2508",
+    "openai/gpt-4.1-mini"
+  ],
+  "elapsed_seconds": 123.9
+}

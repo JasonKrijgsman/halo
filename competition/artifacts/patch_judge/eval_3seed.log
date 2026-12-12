@@ -1,0 +1,284 @@
+Loading tokenizer and base model Qwen/Qwen3-4B-Instruct-2507...
+Attaching trained LoRA adapter /mnt/halo/checkpoints/qwen3_4b_pj_arm_b/checkpoint-225...
+Attaching Arm A control adapter /mnt/halo/checkpoints/qwen3_4b_pj_arm_a/checkpoint-225...
+Scoring side=base across 4 evaluation splits...
+Scoring side=trained across 4 evaluation splits...
+Scoring side=arm_a_gemma_only across 4 evaluation splits...
+PATCH_JUDGE_EVAL_COMPLETE: {
+  "protocol": "halo_qwen3_4b_patch_judge_v1",
+  "base_model": "Qwen/Qwen3-4B-Instruct-2507",
+  "trained_checkpoint": "/mnt/halo/checkpoints/qwen3_4b_pj_arm_b/checkpoint-225",
+  "seeds": [
+    20261212,
+    20261213,
+    20261214
+  ],
+  "sides": {
+    "base": {
+      "unseen_150repos": {
+        "count": 1201,
+        "auroc_exact_logprob": 0.5721,
+        "brier_score": 0.4822,
+        "accuracy_threshold_05_pct": 50.54,
+        "seed_sampled_accuracies_pct": [
+          50.87,
+          50.62,
+          50.54
+        ],
+        "seed_sampled_accuracy_mean_pct": 50.68,
+        "seed_aurocs": [
+          0.5724,
+          0.5725,
+          0.5726
+        ]
+      },
+      "heldout_author_llama70b": {
+        "count": 392,
+        "auroc_exact_logprob": 0.7293,
+        "brier_score": 0.3008,
+        "accuracy_threshold_05_pct": 68.62,
+        "seed_sampled_accuracies_pct": [
+          68.62,
+          68.88,
+          68.88
+        ],
+        "seed_sampled_accuracy_mean_pct": 68.79,
+        "seed_aurocs": [
+          0.7291,
+          0.7306,
+          0.728
+        ]
+      },
+      "external124_744": {
+        "count": 744,
+        "auroc_exact_logprob": 0.822,
+        "brier_score": 0.2036,
+        "accuracy_threshold_05_pct": 79.17,
+        "seed_sampled_accuracies_pct": [
+          79.17,
+          79.03,
+          79.03
+        ],
+        "seed_sampled_accuracy_mean_pct": 79.08,
+        "seed_aurocs": [
+          0.8193,
+          0.8195,
+          0.8196
+        ]
+      },
+      "external124_best_of_3": {
+        "total_model_task_groups": 248,
+        "pooled_single_seed_mean": 35.67,
+        "pooled_judge_best_of_3": 49,
+        "by_agent_model": {
+          "plain": {
+            "tasks": 124,
+            "single_seed_mean": 17.0,
+            "judge_best_of_3": 23.0,
+            "oracle_any_of_3": 25.0
+          },
+          "wcmax-a6": {
+            "tasks": 124,
+            "single_seed_mean": 18.67,
+            "judge_best_of_3": 26.0,
+            "oracle_any_of_3": 29.0
+          }
+        }
+      },
+      "general_regression_128_accuracy_pct": 0.0
+    },
+    "trained": {
+      "unseen_150repos": {
+        "count": 1201,
+        "auroc_exact_logprob": 0.7131,
+        "brier_score": 0.173,
+        "accuracy_threshold_05_pct": 76.27,
+        "seed_sampled_accuracies_pct": [
+          72.52,
+          72.94,
+          74.94
+        ],
+        "seed_sampled_accuracy_mean_pct": 73.47,
+        "seed_aurocs": [
+          0.7141,
+          0.7144,
+          0.7141
+        ]
+      },
+      "heldout_author_llama70b": {
+        "count": 392,
+        "auroc_exact_logprob": 0.8124,
+        "brier_score": 0.0498,
+        "accuracy_threshold_05_pct": 97.45,
+        "seed_sampled_accuracies_pct": [
+          97.19,
+          96.17,
+          95.66
+        ],
+        "seed_sampled_accuracy_mean_pct": 96.34,
+        "seed_aurocs": [
+          0.8183,
+          0.8264,
+          0.8016
+        ]
+      },
+      "external124_744": {
+        "count": 744,
+        "auroc_exact_logprob": 0.8747,
+        "brier_score": 0.1094,
+        "accuracy_threshold_05_pct": 85.08,
+        "seed_sampled_accuracies_pct": [
+          82.93,
+          83.47,
+          83.6
+        ],
+        "seed_sampled_accuracy_mean_pct": 83.33,
+        "seed_aurocs": [
+          0.875,
+          0.8745,
+          0.877
+        ]
+      },
+      "external124_best_of_3": {
+        "total_model_task_groups": 248,
+        "pooled_single_seed_mean": 35.67,
+        "pooled_judge_best_of_3": 51,
+        "by_agent_model": {
+          "plain": {
+            "tasks": 124,
+            "single_seed_mean": 17.0,
+            "judge_best_of_3": 24.0,
+            "oracle_any_of_3": 25.0
+          },
+          "wcmax-a6": {
+            "tasks": 124,
+            "single_seed_mean": 18.67,
+            "judge_best_of_3": 27.0,
+            "oracle_any_of_3": 29.0
+          }
+        }
+      },
+      "general_regression_128_accuracy_pct": 8.59
+    },
+    "arm_a_gemma_only": {
+      "unseen_150repos": {
+        "count": 1201,
+        "auroc_exact_logprob": 0.7098,
+        "brier_score": 0.1665,
+        "accuracy_threshold_05_pct": 77.27,
+        "seed_sampled_accuracies_pct": [
+          74.35,
+          74.94,
+          76.35
+        ],
+        "seed_sampled_accuracy_mean_pct": 75.21,
+        "seed_aurocs": [
+          0.7109,
+          0.7115,
+          0.7102
+        ]
+      },
+      "heldout_author_llama70b": {
+        "count": 392,
+        "auroc_exact_logprob": 0.7993,
+        "brier_score": 0.0486,
+        "accuracy_threshold_05_pct": 97.45,
+        "seed_sampled_accuracies_pct": [
+          97.19,
+          95.41,
+          96.17
+        ],
+        "seed_sampled_accuracy_mean_pct": 96.26,
+        "seed_aurocs": [
+          0.7958,
+          0.8013,
+          0.7843
+        ]
+      },
+      "external124_744": {
+        "count": 744,
+        "auroc_exact_logprob": 0.8425,
+        "brier_score": 0.1115,
+        "accuracy_threshold_05_pct": 84.95,
+        "seed_sampled_accuracies_pct": [
+          83.2,
+          83.74,
+          83.6
+        ],
+        "seed_sampled_accuracy_mean_pct": 83.51,
+        "seed_aurocs": [
+          0.8422,
+          0.843,
+          0.8455
+        ]
+      },
+      "external124_best_of_3": {
+        "total_model_task_groups": 248,
+        "pooled_single_seed_mean": 35.67,
+        "pooled_judge_best_of_3": 50,
+        "by_agent_model": {
+          "plain": {
+            "tasks": 124,
+            "single_seed_mean": 17.0,
+            "judge_best_of_3": 23.0,
+            "oracle_any_of_3": 25.0
+          },
+          "wcmax-a6": {
+            "tasks": 124,
+            "single_seed_mean": 18.67,
+            "judge_best_of_3": 27.0,
+            "oracle_any_of_3": 29.0
+          }
+        }
+      },
+      "general_regression_128_accuracy_pct": 10.16
+    }
+  },
+  "paired_bootstrap_trained_vs_base": {
+    "unseen_150repos_auroc_diff": {
+      "mean_diff": 0.1452,
+      "ci95_low": 0.0976,
+      "ci95_high": 0.2067,
+      "p_two_sided": 0.0
+    },
+    "heldout_author_llama70b_auroc_diff": {
+      "mean_diff": 0.0784,
+      "ci95_low": -0.1051,
+      "ci95_high": 0.26,
+      "p_two_sided": 0.4308
+    },
+    "external124_744_auroc_diff": {
+      "mean_diff": 0.0508,
+      "ci95_low": 0.0146,
+      "ci95_high": 0.0735,
+      "p_two_sided": 0.006
+    }
+  },
+  "causal_openrouter_ablation_arm_b_vs_arm_a": {
+    "heldout_author_llama70b_auroc_diff": {
+      "mean_diff": 0.0137,
+      "ci95_low": -0.0453,
+      "ci95_high": 0.0703,
+      "p_two_sided": 0.65425
+    },
+    "unseen_150repos_auroc_diff": {
+      "mean_diff": 0.0034,
+      "ci95_low": -0.0097,
+      "ci95_high": 0.0165,
+      "p_two_sided": 0.574
+    }
+  },
+  "elapsed_seconds": 478.2
+}
+
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]
+Loading weights:   3%|▎         | 13/398 [00:00<00:03, 123.30it/s]
+Loading weights:  17%|█▋        | 66/398 [00:00<00:00, 352.63it/s]
+Loading weights:  30%|███       | 121/398 [00:00<00:00, 439.00it/s]
+Loading weights:  45%|████▌     | 180/398 [00:00<00:00, 488.55it/s]
+Loading weights:  61%|██████    | 243/398 [00:00<00:00, 537.47it/s]
+Loading weights:  76%|███████▌  | 301/398 [00:00<00:00, 543.01it/s]
+Loading weights:  89%|████████▉ | 356/398 [00:00<00:00, 530.29it/s]
+Loading weights: 100%|██████████| 398/398 [00:00<00:00, 504.66it/s]

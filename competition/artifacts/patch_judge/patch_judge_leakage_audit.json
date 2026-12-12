@@ -1,0 +1,92 @@
+{
+  "splits": {
+    "dev_50repos": {
+      "rows": 332,
+      "passes": 63,
+      "fails": 269,
+      "unique_repos": 50,
+      "unique_tasks": 100,
+      "train_repo_overlap": 0,
+      "train_task_overlap": 0,
+      "train_exact_patch_hash_overlap": 0
+    },
+    "test_unseen_150repos": {
+      "rows": 1201,
+      "passes": 288,
+      "fails": 913,
+      "unique_repos": 150,
+      "unique_tasks": 346,
+      "train_repo_overlap": 0,
+      "train_task_overlap": 0,
+      "train_exact_patch_hash_overlap": 0
+    },
+    "test_heldout_author_llama70b": {
+      "rows": 392,
+      "passes": 10,
+      "fails": 382,
+      "unique_repos": 63,
+      "unique_tasks": 83,
+      "train_repo_overlap": 0,
+      "train_task_overlap": 0,
+      "train_exact_patch_hash_overlap": 0
+    },
+    "test_external124_744": {
+      "rows": 744,
+      "passes": 107,
+      "fails": 637,
+      "unique_repos": 15,
+      "unique_tasks": 124,
+      "train_repo_overlap": 0,
+      "train_task_overlap": 0,
+      "train_exact_patch_hash_overlap": 0
+    }
+  },
+  "overall_zero_leakage": true,
+  "train_arms": {
+    "arm_a_gemma_only": {
+      "rows": 3600,
+      "passes": 1200,
+      "fails": 2400,
+      "authors": {
+        "gemma-4-31b-it-qat-w4a16-ct": 2174,
+        "localization-a": 271,
+        "gemma-4-e4b-it-qat-w4a16-ct": 1072,
+        "localization-b": 15,
+        "br1-a8": 18,
+        "editcalls": 10,
+        "k3m-h": 9,
+        "tensorfix": 14,
+        "reh-h": 3,
+        "k4e-h": 8,
+        "k2e-h": 3,
+        "k1e-h": 3
+      }
+    },
+    "arm_b_multiauthor": {
+      "rows": 3600,
+      "passes": 1200,
+      "fails": 2400,
+      "authors": {
+        "gemma-4-e4b-it-qat-w4a16-ct": 946,
+        "qwen/qwen3-coder": 205,
+        "deepseek/deepseek-v3.2": 187,
+        "gemma-4-31b-it-qat-w4a16-ct": 1955,
+        "localization-a": 236,
+        "localization-b": 15,
+        "tensorfix": 11,
+        "br1-a8": 16,
+        "k3m-h": 9,
+        "reh-h": 2,
+        "editcalls": 9,
+        "k1e-h": 3,
+        "k4e-h": 4,
+        "k2e-h": 2
+      }
+    },
+    "openrouter_train_execution_graded": {
+      "rows": 392,
+      "passes": 38,
+      "fails": 354
+    }
+  }
+}
