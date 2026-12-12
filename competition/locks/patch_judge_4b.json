@@ -1,0 +1,18 @@
+{
+  "protocol_id": "halo_qwen3_4b_patch_judge_v1",
+  "track": "ft-hf",
+  "base_model": "Qwen/Qwen3-4B-Instruct-2507",
+  "base_revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+  "trained_checkpoint": "JasonKrijgsman/qwen3-4b-halo-patch-judge",
+  "eval_dataset": "JasonKrijgsman/halo-qwen3-patch-judge-eval",
+  "seeds": [20261212, 20261213, 20261214],
+  "temperature": 0.2,
+  "top_p": 0.95,
+  "max_length": 4096,
+  "batch_size": 8,
+  "primary_split": "test_unseen_150repos.jsonl",
+  "heldout_author_split": "test_heldout_author_llama70b.jsonl",
+  "best_of_k_split": "test_external124_744.jsonl",
+  "regression_split": "test_general_regression_128.jsonl",
+  "bootstrap_draws": 2000
+}
