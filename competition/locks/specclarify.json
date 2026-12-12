@@ -1,0 +1,27 @@
+{
+  "protocol_id": "halo_gptoss_20b_specclarify_v1",
+  "track": "ft-gpt-oss",
+  "partner_tracks": [
+    "baseten"
+  ],
+  "base_model": "openai/gpt-oss-20b",
+  "trained_checkpoint": "JasonKrijgsman/gpt-oss-20b-halo-specclarify",
+  "train_dataset": "JasonKrijgsman/halo-gptoss-specclarify-data",
+  "eval_dataset": "JasonKrijgsman/halo-gptoss-specclarify-eval",
+  "chat_template_path": "jinja-templates/gpt-oss/gpt-oss-multiturn.jinja",
+  "primary_split": "test_unseen_domains.jsonl",
+  "regression_split": "test_general_regression_128.jsonl",
+  "primary_metric": "joint_exact_spec_triage_accuracy_pct",
+  "higher_is_better": true,
+  "seeds": [
+    20261212,
+    20261213,
+    20261214
+  ],
+  "temperature": 0.2,
+  "top_p": 0.95,
+  "max_new_tokens": 192,
+  "max_length": 2048,
+  "batch_size": 16,
+  "bootstrap_draws": 2000
+}
