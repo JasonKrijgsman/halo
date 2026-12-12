@@ -1,0 +1,13 @@
+{
+  "finished_utc": "2026-12-12T18:48:58Z",
+  "bundle_dir": "/root/halo_v8_staging/external124_dual_bundle",
+  "tasks_file": "tasks.unseen-repositories.jsonl",
+  "sandbox_backend": "bwrap",
+  "python_version": "3.12.3",
+  "total_tasks": 124,
+  "gold_passed": 124,
+  "empty_rejected": 124,
+  "full_parity_tasks": 124,
+  "elapsed_seconds": 1884.6,
+  "failures": []
+}

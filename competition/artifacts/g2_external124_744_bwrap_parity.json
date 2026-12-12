@@ -1,0 +1,34 @@
+{
+  "total_runs_checked": 744,
+  "unique_task_patch_pairs": 423,
+  "docker_cp313_passes": 107,
+  "bwrap_cp312_passes": 107,
+  "exact_agreement_count": 742,
+  "exact_agreement_pct": 99.7312,
+  "mismatch_count": 2,
+  "mismatches": [
+    {
+      "model": "plain",
+      "seed": "20261031",
+      "task_id": "pydantic_settings_900",
+      "docker_cp313_resolved": true,
+      "psha": "63902a3d1d50a107ef8590289b53e0d6e4f3178a64d76de258446e5f78d8ae95",
+      "patch_bytes": 2481,
+      "bwrap_cp312_resolved": false,
+      "bwrap_error": "\u2501\u2501\u2547\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2547\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2547\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2547\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2529\n\u2502  tests/test\u2026  \u2502  test_init_\u2026  \u2502  1180         \u2502  1187        \u2502  AssertionE\u2026  \u2502\n\u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518\nResults (0.64s):\n         1 failed\n       214 passed\n         1 skipped",
+      "bwrap_exit": 1
+    },
+    {
+      "model": "wcmax-a6",
+      "seed": "20261101",
+      "task_id": "pydantic_settings_900",
+      "docker_cp313_resolved": false,
+      "psha": "9fddfe879b77c0876ddaf057520ba4b2ffe2b94589cd196b09bdb2b52a501e78",
+      "patch_bytes": 2616,
+      "bwrap_cp312_resolved": true,
+      "bwrap_error": null,
+      "bwrap_exit": 0
+    }
+  ],
+  "elapsed_seconds": 2979.8
+}

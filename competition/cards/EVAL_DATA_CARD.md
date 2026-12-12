@@ -20,7 +20,7 @@ size_categories:
 > **White Circle Halo Competition Evaluation Dataset (`ft-gemma` track)**
 > - **Team lead:** `@JasonKrijgsman`
 > - **Manifest field:** `finetune.eval_data`
-> - **Evaluation commands:** `competition/eval_gemma4_external124.py` (hermetic `--network none` two-container SWE agent runner supporting both `fresh300` and `external124`) and `competition/eval_gemma4_patch_judge.py` (Docker-free 1-token Patch Judge scorer)
+> - **Evaluation commands:** `competition/eval_gemma4_fresh300.py` (single-command paired `fresh300` runner co-serving base and adapter on one vLLM server with `--sandbox auto` primary `bwrap` isolation), `competition/eval_gemma4_external124.py` (hermetic two-sandbox SWE agent runner supporting `bwrap`, `local-venv`, and `docker`), and `competition/eval_gemma4_patch_judge.py` (Docker-free 1-token Patch Judge scorer)
 
 ---
 
@@ -35,7 +35,7 @@ This release packages our self-contained, offline-executable **unseen-repository
 3. **Docker-Free Patch Judge Test Splits (`val_200repos.jsonl` `1,533` patches across `200` unseen repos; `test_external124_744.jsonl` `744` patches):**
    - Scored anywhere a single GPU loads vLLM without Docker (`AUROC 0.5486 -> 0.7782` on `val_200repos`; `0.7017 -> 0.8816` on `external124`).
 - **Strict zero overlap (`0` shared tasks and `0` shared repositories)** with our Stage-1 SFT dataset (`746` rows across `493` repositories), Stage-2 `OfflineGRPO` rollout corpus (`600` situations / `4,800` branches), Stage-3 Patch Judge training split (`7,668` rows across `1,456` repositories), Step C held-out short-rollout set (`120` situations), and `270`-task practice set (`dev60 + solvable210`).
-- **100% hermetic Container A / Container B execution:** Every repository git snapshot (`.tgz`) and Python 3.13 wheel dependency (`.whl`) is bundled inside this repository so both agent execution (`Container A`) and sealed grading (`Container B`) run inside `docker run --network none` with zero internet or PyPI access.
+- **100% hermetic two-sandbox execution (no Docker daemon required):** Every repository git snapshot (`.tgz`) and dual-ABI Python 3.12 (`cp312`) + Python 3.13 (`cp313`) wheel dependency (`.whl`) is bundled inside this repository so both agent execution (`Container A`) and sealed grading (`Container B`) run offline via Linux `bubblewrap` (`bwrap --unshare-net`, `--sandbox auto` default), `--without-pip` `local-venv`, or `docker run --network none` with zero internet or PyPI access.
 
 ---
 
@@ -91,24 +91,33 @@ halo-gemma4-external124-eval/
 
 ## 4. Token-Free One-Command Reproduction
 
-Requires 1x `B200` (or `80GB+` Hopper/Blackwell) Linux host with `vllm >= 0.32.0` and `docker`. No `HF_TOKEN`, no private packages, and no extra pip installs are required (`huggingface_hub.snapshot_download(..., token=False)` with automatic pure-stdlib `urllib` fallback):
+Requires 1x `B200` (or `80GB+` Hopper/Blackwell) Linux host with `vllm >= 0.32.0` and Linux `bubblewrap` (`bwrap`, or `--without-pip` `local-venv` / `docker`). No `HF_TOKEN`, no Docker daemon, no private packages, and no extra pip installs are required (`huggingface_hub.snapshot_download(..., token=False)` with automatic pure-stdlib `urllib` fallback):
 
 ```bash
-# 1. Plain google/gemma-4-26B-A4B-it baseline (3 seeds: 20261030, 20261031, 20261101 -> 14, 18, 19 / 124 = 17.0 mean):
+# 0. Single-command paired headline fresh300 evaluation (co-serves base + adapter on one vLLM server):
+python competition/eval_gemma4_fresh300.py \
+  --protocol competition/locks/fresh300.json \
+  --side both \
+  --sandbox auto \
+  --output-dir /tmp/halo-gemma4-fresh300
+
+# 1. Plain google/gemma-4-26B-A4B-it baseline on external124 (3 seeds: 20261030, 20261031, 20261101 -> 14, 18, 19 / 124 = 17.0 mean):
 for SEED in 20261030 20261031 20261101; do
   python competition/eval_gemma4_external124.py \
     --model google/gemma-4-26B-A4B-it \
     --seed "${SEED}" \
+    --sandbox auto \
     --eval-hf-repo JasonKrijgsman/halo-gemma4-external124-eval \
     --cache-dir /tmp/halo-external124-cache \
     --output-dir "/tmp/halo-gemma4-base-seed-${SEED}"
 done
 
-# 2. Post-trained candidate checkpoint / PEFT adapter (3 seeds):
+# 2. Post-trained candidate checkpoint / PEFT adapter on external124 (3 seeds):
 for SEED in 20261030 20261031 20261101; do
   python competition/eval_gemma4_external124.py \
     --model JasonKrijgsman/gemma-4-26b-a4b-halo-swe \
     --seed "${SEED}" \
+    --sandbox auto \
     --eval-hf-repo JasonKrijgsman/halo-gemma4-external124-eval \
     --cache-dir /tmp/halo-external124-cache \
     --output-dir "/tmp/halo-gemma4-ft-seed-${SEED}"

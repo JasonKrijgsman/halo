@@ -299,26 +299,34 @@ KNOWN_SAFE_WC_IDENTIFIERS: frozenset[str] = frozenset(
 
 PREFIXED_API_KEY_RE = re.compile(
     r"\b(?:"
-    r"sk-(?:ant-|proj-|live-|test-)?[A-Za-z0-9_-]{12,}"
+    r"sk-(?:ant-|proj-|live-|test-|or-)?[A-Za-z0-9_-]{12,}"
     r"|hf_[A-Za-z0-9]{12,}"
     r"|ak-[A-Za-z0-9_-]{10,}"
     r"|as-[A-Za-z0-9_-]{10,}"
     r"|wc-[A-Za-z0-9_-]{12,}"
     r"|wc_[A-Za-z0-9_-]{10,}"
     r"|fc-[A-Za-z0-9_-]{16,}"
+    r"|tvly-(?:dev-|prod-)?[A-Za-z0-9_-]{12,}"
     r"|gh[pousr]_[A-Za-z0-9]{16,}"
     r"|github_pat_[A-Za-z0-9_]{20,}"
     r"|xox[baprs]-[A-Za-z0-9-]{12,}"
     r"|AIza[0-9A-Za-z_-]{28,}"
     r"|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]{8,})?"
+    r"|COMM-HALO-[A-Za-z0-9_-]{4,}"
+    r"|DTN_HACK_[A-Za-z0-9_-]{4,}"
+    r"|OR-HALO-[A-Za-z0-9_-]{4,}"
+    r"|HALO10K[A-Za-z0-9_-]{3,}"
+    r"|CIRCLE[A-Za-z0-9_-]{4,}"
+    r"|LUU-[A-Za-z0-9_-]{4,}"
     r")\b"
 )
 
 SECRET_ASSIGNMENT_RE = re.compile(
     r"\b((?:WHITECIRCLE_API_KEY|HF_TOKEN|HUGGING_FACE_HUB_TOKEN|OPENAI_API_KEY|ANTHROPIC_API_KEY|"
-    r"OPENROUTER_API_KEY|BASETEN_API_KEY|NEBIUS_API_KEY|FIRECRAWL_API_KEY|MODAL_TOKEN_ID|"
+    r"OPENROUTER_API_KEY|BASETEN_API_KEY|NEBIUS_API_KEY|FIRECRAWL_API_KEY|TAVILY_API_KEY|"
+    r"DAYTONA_API_KEY|MISTRAL_API_KEY|MODAL_TOKEN_ID|"
     r"MODAL_TOKEN_SECRET|API_KEY|API_SECRET|ACCESS_TOKEN|SECRET_KEY|AUTH_TOKEN|PASSWORD|PASSWD|"
-    r"COUPON_CODE|PROMO_CODE)\s*[:=]\s*[\"']?)(?!\[REDACTED)([^\s\"',;}{)(\]]{6,})([\"']?)",
+    r"COUPON_CODE|PROMO_CODE|credit-coupon|key)\s*[:=]\s*[\"']?)(?!\[REDACTED)([^\s\"',;&}{)(\]]{8,})([\"']?)",
     re.IGNORECASE,
 )
 
@@ -1306,32 +1314,26 @@ def verify_redacted_file(
                     violations["forbidden_keywords_or_paths"] += 1
                 if EMAIL_RE.search(ds):
                     violations["email_hits"] += 1
-
-            for m_p in PHONE_INTL_RE.finditer(s):
-                if _is_plausible_intl_phone(m_p.group(0)):
+                for m_p in PHONE_INTL_RE.finditer(ds):
+                    if _is_plausible_intl_phone(m_p.group(0)):
+                        violations["phone_hits"] += 1
+                if PHONE_NL_MOBILE_RE.search(ds) or PHONE_NL_LANDLINE_RE.search(ds) or PHONE_US_RE.search(ds):
                     violations["phone_hits"] += 1
-            if PHONE_NL_MOBILE_RE.search(s) or PHONE_NL_LANDLINE_RE.search(s) or PHONE_US_RE.search(s):
-                violations["phone_hits"] += 1
-
-            for m_ip in IPV4_RE.finditer(s):
-                if m_ip.group(0) not in ALLOWED_LOOPBACK_IPS:
-                    violations["non_loopback_ip_hits"] += 1
-
-            if BEARER_TOKEN_RE.search(s) or SECRET_ASSIGNMENT_RE.search(s):
-                violations["api_key_or_token_hits"] += 1
-            for m_k in PREFIXED_API_KEY_RE.finditer(s):
-                if m_k.group(0).lower() not in KNOWN_SAFE_WC_IDENTIFIERS:
+                for m_ip in IPV4_RE.finditer(ds):
+                    if m_ip.group(0) not in ALLOWED_LOOPBACK_IPS:
+                        violations["non_loopback_ip_hits"] += 1
+                if BEARER_TOKEN_RE.search(ds) or SECRET_ASSIGNMENT_RE.search(ds):
                     violations["api_key_or_token_hits"] += 1
-
-            for m_h in HEX32_PLUS_RE.finditer(s):
-                if m_h.group(0).lower() not in allowed_hex_lower:
-                    violations["unallowed_hex32_hits"] += 1
-
-            if MODAL_TUNNEL_URL_RE.search(s) or MODAL_APP_URL_RE.search(s):
-                violations["modal_url_hits"] += 1
-
-            if UUID_RE.search(s):
-                violations["uuid_hits"] += 1
+                for m_k in PREFIXED_API_KEY_RE.finditer(ds):
+                    if m_k.group(0).lower() not in KNOWN_SAFE_WC_IDENTIFIERS:
+                        violations["api_key_or_token_hits"] += 1
+                for m_h in HEX32_PLUS_RE.finditer(ds):
+                    if m_h.group(0).lower() not in allowed_hex_lower:
+                        violations["unallowed_hex32_hits"] += 1
+                if MODAL_TUNNEL_URL_RE.search(ds) or MODAL_APP_URL_RE.search(ds):
+                    violations["modal_url_hits"] += 1
+                if UUID_RE.search(ds):
+                    violations["uuid_hits"] += 1
 
     return violations
 

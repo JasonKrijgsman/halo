@@ -15,7 +15,9 @@ and zero pip installs beyond standard vLLM + Docker:
 from __future__ import annotations
 
 import argparse
+import ast
 import concurrent.futures
+import configparser
 import datetime as dt
 import difflib
 import hashlib
@@ -25,12 +27,15 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
+import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
 import threading
 import time
+import tomllib
 from typing import Any
 import urllib.parse
 import urllib.request
@@ -283,8 +288,113 @@ def sha256_file(path: Path) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Auto-provisioning for Clean Judge Linux Nodes (Docker Image + Public HF Bundle)
+# Auto-provisioning for Clean Judge Linux Nodes (bwrap / venv / Docker + Public HF Bundle)
 # ---------------------------------------------------------------------------
+
+_BASE_VENV_LOCK = threading.Lock()
+_BWRAP_MODE_CACHE: dict[str, str] = {}
+
+BWRAP_ENTRY_SOURCE = (
+    "#!/usr/bin/env python3\n"
+    "import fcntl, os, socket, struct, sys\n"
+    "try:\n"
+    "    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+    "    ifr = struct.pack('16sH14s', b'lo', 0, b'')\n"
+    "    flags = struct.unpack('16sH14s', fcntl.ioctl(s.fileno(), 0x8913, ifr))[1]\n"
+    "    fcntl.ioctl(s.fileno(), 0x8914, struct.pack('16sH14s', b'lo', flags | 0x41, b''))\n"
+    "    s.close()\n"
+    "except Exception:\n"
+    "    pass\n"
+    "os.execv('/bin/sh', ['/bin/sh', '-c', sys.argv[1]])\n"
+)
+
+IMP_SHIM_SOURCE = (
+    "import importlib.machinery, importlib.util, sys, types\n"
+    "PY_SOURCE, PY_COMPILED, C_EXTENSION, PKG_DIRECTORY, C_BUILTIN, PY_FROZEN = 1, 2, 3, 5, 6, 7\n"
+    "def new_module(name): return types.ModuleType(name)\n"
+    "def find_module(name, path=None):\n"
+    "    spec = importlib.machinery.PathFinder.find_spec(name, path) if path else importlib.util.find_spec(name)\n"
+    "    if spec is None: raise ImportError(f'No module named {name}')\n"
+    "    if spec.submodule_search_locations is not None:\n"
+    "        return (None, list(spec.submodule_search_locations)[0], ('', '', PKG_DIRECTORY))\n"
+    "    fp = spec.origin or ''\n"
+    "    f = open(fp, 'r', encoding='utf-8') if fp and fp not in ('built-in', 'frozen') else None\n"
+    "    return (f, fp, ('.py', 'r', PY_SOURCE))\n"
+    "def load_module(name, file, pathname, description):\n"
+    "    if file is not None:\n"
+    "        try: file.close()\n"
+    "        except Exception: pass\n"
+    "    spec = importlib.util.spec_from_file_location(name, pathname)\n"
+    "    mod = importlib.util.module_from_spec(spec)\n"
+    "    sys.modules[name] = mod\n"
+    "    if spec.loader: spec.loader.exec_module(mod)\n"
+    "    return mod\n"
+)
+
+
+def detect_bwrap_mode() -> str:
+    """Return `'user_net'` (userns+lo+netns), `'net'` (netns only), or `''` if `bwrap` is unavailable."""
+    if "mode" in _BWRAP_MODE_CACHE:
+        return _BWRAP_MODE_CACHE["mode"]
+    if not shutil.which("bwrap"):
+        _BWRAP_MODE_CACHE["mode"] = ""
+        return ""
+    chosen = ""
+    for mode_name, extra_flags in (
+        ("user_net", ["--unshare-user", "--uid", "0", "--gid", "0", "--unshare-net"]),
+        ("net", ["--unshare-net"]),
+    ):
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                ws = os.path.join(td, "ws")
+                tp = os.path.join(td, "tmp")
+                os.makedirs(ws, exist_ok=True)
+                os.makedirs(tp, exist_ok=True)
+                cmd = ["bwrap", *extra_flags, "--die-with-parent"]
+                for entry in sorted(os.listdir("/")):
+                    if entry in {"workspace", "wheels", "swe_venv", "tmp", "proc", "dev", "sys", "root", "home", "mnt", "run", "s"}:
+                        continue
+                    full = "/" + entry
+                    if os.path.islink(full):
+                        cmd.extend(["--symlink", os.readlink(full), full])
+                    elif os.path.isdir(full):
+                        cmd.extend(["--ro-bind", full, full])
+                cmd.extend(["--dev", "/dev", "--proc", "/proc", "--bind", tp, "/tmp", "--bind", ws, "/workspace", "true"])
+                probe = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                if probe.returncode == 0:
+                    chosen = mode_name
+                    break
+        except Exception:
+            continue
+    _BWRAP_MODE_CACHE["mode"] = chosen
+    return chosen
+
+
+def is_bwrap_functional() -> bool:
+    """Return True if bubblewrap (`bwrap`) is installed and namespaces work on this host."""
+    return bool(detect_bwrap_mode())
+
+
+def resolve_sandbox_backend(sandbox_mode: str = "auto") -> str:
+    """Resolve effective sandbox tier (`bwrap`, `local-venv`, or `docker`).
+
+    Per organizer guidance (`konstantin@whitecircle.ai`, 12 Dec 2026), judging nodes do not
+    guarantee a Docker daemon and support `bwrap` for local tests. `auto` selects `bwrap`
+    first, falling back cleanly to `local-venv` when container namespace caps block `bwrap`.
+    """
+    mode = (sandbox_mode or "auto").strip().lower()
+    if mode == "docker":
+        return "docker"
+    if mode == "bwrap":
+        if not is_bwrap_functional():
+            raise RuntimeError("Requested --sandbox bwrap, but bubblewrap is missing or blocked on this host.")
+        return "bwrap"
+    if mode in ("local-venv", "venv"):
+        return "local-venv"
+    if is_bwrap_functional():
+        return "bwrap"
+    return "local-venv"
+
 
 def ensure_sandbox_docker_image(image: str = SANDBOX_IMAGE) -> None:
     """Verify `swebench-sandbox:gemma-2026-10-03` exists locally; build it automatically if missing."""
@@ -298,29 +408,7 @@ def ensure_sandbox_docker_image(image: str = SANDBOX_IMAGE) -> None:
         print(f"[{utc_now()}] Docker image {image} not found locally; building from python:3.13-slim-trixie...", flush=True)
         with tempfile.TemporaryDirectory() as tmpdir:
             tdir = Path(tmpdir)
-            (tdir / "imp.py").write_text(
-                "import importlib.machinery, importlib.util, sys, types\n"
-                "PY_SOURCE, PY_COMPILED, C_EXTENSION, PKG_DIRECTORY, C_BUILTIN, PY_FROZEN = 1, 2, 3, 5, 6, 7\n"
-                "def new_module(name): return types.ModuleType(name)\n"
-                "def find_module(name, path=None):\n"
-                "    spec = importlib.machinery.PathFinder.find_spec(name, path) if path else importlib.util.find_spec(name)\n"
-                "    if spec is None: raise ImportError(f'No module named {name}')\n"
-                "    if spec.submodule_search_locations is not None:\n"
-                "        return (None, list(spec.submodule_search_locations)[0], ('', '', PKG_DIRECTORY))\n"
-                "    fp = spec.origin or ''\n"
-                "    f = open(fp, 'r', encoding='utf-8') if fp and fp not in ('built-in', 'frozen') else None\n"
-                "    return (f, fp, ('.py', 'r', PY_SOURCE))\n"
-                "def load_module(name, file, pathname, description):\n"
-                "    if file is not None:\n"
-                "        try: file.close()\n"
-                "        except Exception: pass\n"
-                "    spec = importlib.util.spec_from_file_location(name, pathname)\n"
-                "    mod = importlib.util.module_from_spec(spec)\n"
-                "    sys.modules[name] = mod\n"
-                "    if spec.loader: spec.loader.exec_module(mod)\n"
-                "    return mod\n",
-                encoding="utf-8",
-            )
+            (tdir / "imp.py").write_text(IMP_SHIM_SOURCE, encoding="utf-8")
             (tdir / "Dockerfile").write_text(
                 "FROM python:3.13-slim-trixie\n"
                 "RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends "
@@ -504,7 +592,7 @@ def ensure_public_eval_bundle(
 
 
 # ---------------------------------------------------------------------------
-# Minimal Docker Sandbox Wrapper
+# Sandbox Wrappers: BwrapSandbox (Primary), LocalVenvSandbox, DockerSandbox
 # ---------------------------------------------------------------------------
 
 class ExecResult:
@@ -515,7 +603,682 @@ class ExecResult:
         self.timed_out = timed_out
 
 
+def _norm_pkg_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "_", name).strip("_").lower()
+
+
+def _is_wheel_compatible_for_python(filename: str, py_major: int, py_minor: int) -> int:
+    """Pure-stdlib PEP 425 wheel compatibility priority (>0 compatible, 0 incompatible)."""
+    base = os.path.basename(filename)
+    if not base.endswith(".whl"):
+        return 0
+    parts = base[:-4].split("-")
+    if len(parts) < 5:
+        return 0
+    py_tag, abi_tag, plat_tag = parts[-3], parts[-2], parts[-1]
+    if plat_tag != "any":
+        if "x86_64" not in plat_tag or "musllinux" in plat_tag:
+            return 0
+        if "manylinux" not in plat_tag and "linux" not in plat_tag:
+            return 0
+    cp_exact = f"cp{py_major}{py_minor}"
+    py_exact = f"py{py_major}{py_minor}"
+    py_tags = set(py_tag.split("."))
+    abi_tags = set(abi_tag.split("."))
+    if cp_exact in py_tags and (cp_exact in abi_tags or "abi3" in abi_tags or "none" in abi_tags):
+        return 4
+    if "abi3" in abi_tags:
+        for t in py_tags:
+            if t in ("py3", py_exact, cp_exact):
+                return 3
+            if t.startswith(f"cp{py_major}") and t[3:].isdigit() and int(t[3:]) <= py_minor:
+                return 3
+    if "none" in abi_tags:
+        if py_tags & {"py3", "py2", py_exact, cp_exact} or any(
+            t.startswith(f"py{py_major}") and t[3:].isdigit() and int(t[3:]) <= py_minor for t in py_tags
+        ):
+            return 2
+        if plat_tag == "any" and any(t.startswith(f"py{py_major}") and t[3:].isdigit() for t in py_tags):
+            return 1
+    return 0
+
+
+def _is_wheel_compatible_py313(filename: str) -> bool:
+    return _is_wheel_compatible_for_python(filename, 3, 13) > 0
+
+
+def _write_console_script_shim(bin_dir: Path, script_name: str, spec: str) -> None:
+    """Create an executable console_script wrapper inside `<venv>/bin/<script_name>`."""
+    if ":" not in spec:
+        return
+    mod_part, attr_part = spec.split(":", 1)
+    mod_clean = mod_part.strip()
+    attr_clean = attr_part.strip().split("[", 1)[0].strip()
+    if not mod_clean or not attr_clean or "/" in script_name or script_name.startswith("."):
+        return
+    target = bin_dir / script_name.strip()
+    shim = (
+        "#!/usr/bin/env python3\n"
+        "import importlib, sys\n"
+        f"_mod = importlib.import_module({mod_clean!r})\n"
+        "_obj = _mod\n"
+        f"for _part in {attr_clean.split('.')!r}:\n"
+        "    _obj = getattr(_obj, _part)\n"
+        "sys.exit(_obj())\n"
+    )
+    target.write_text(shim, encoding="utf-8")
+    target.chmod(target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def _hardlink_or_copy(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
+def _extract_wheel_into_env(w_path: Path, site_packages: Path, bin_dir: Path | None = None) -> None:
+    """Extract a `.whl` archive directly into `site_packages` and install any scripts/entry_points."""
+    extracted_dist_infos: list[Path] = []
+    with zipfile.ZipFile(w_path, "r") as zf:
+        members = [m for m in zf.infolist() if not m.filename.endswith((".pyc", "/RECORD"))]
+        for m in members:
+            if not m.is_dir():
+                existing = site_packages / m.filename
+                try:
+                    if existing.is_file() and existing.stat().st_nlink > 1:
+                        existing.unlink()
+                except OSError:
+                    pass
+        zf.extractall(site_packages, members=members)
+        for m in members:
+            top = m.filename.split("/", 1)[0]
+            if top.endswith(".dist-info"):
+                di = site_packages / top
+                if di not in extracted_dist_infos:
+                    extracted_dist_infos.append(di)
+
+    for data_dir in list(site_packages.glob("*.data")):
+        for sub_name in ("purelib", "platlib"):
+            sub_dir = data_dir / sub_name
+            if sub_dir.is_dir():
+                for item in sub_dir.iterdir():
+                    dest = site_packages / item.name
+                    if not dest.exists():
+                        shutil.move(str(item), str(dest))
+        if bin_dir is not None:
+            scripts_dir = data_dir / "scripts"
+            if scripts_dir.is_dir():
+                for item in scripts_dir.iterdir():
+                    if item.is_file():
+                        dest_b = bin_dir / item.name
+                        shutil.copy2(item, dest_b)
+                        txt_head = dest_b.read_bytes()[:64]
+                        if txt_head.startswith(b"#!python"):
+                            body = dest_b.read_bytes().split(b"\n", 1)[1] if b"\n" in dest_b.read_bytes() else b""
+                            dest_b.write_bytes(b"#!/usr/bin/env python3\n" + body)
+                        dest_b.chmod(dest_b.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        shutil.rmtree(data_dir, ignore_errors=True)
+
+    if bin_dir is not None:
+        for di in extracted_dist_infos:
+            ep_file = di / "entry_points.txt"
+            if ep_file.is_file():
+                cp = configparser.ConfigParser()
+                try:
+                    cp.read_string(ep_file.read_text(encoding="utf-8", errors="replace"))
+                    if cp.has_section("console_scripts"):
+                        for s_name, s_spec in cp.items("console_scripts"):
+                            _write_console_script_shim(bin_dir, s_name, s_spec)
+                except Exception:
+                    pass
+
+
+def _find_venv_site_packages(venv_dir: Path) -> Path:
+    cands = sorted((venv_dir / "lib").glob("python*/site-packages"))
+    if cands:
+        return cands[0]
+    sp = venv_dir / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
+    sp.mkdir(parents=True, exist_ok=True)
+    return sp
+
+
+def _ensure_base_venv_template(bundle_dir: Path | None) -> Path:
+    """Build and cache a lightweight `--without-pip` base venv pre-seeded with pytest, pip, build backends & imp.py."""
+    py_ver = f"py{sys.version_info.major}{sys.version_info.minor}"
+    bkey = hashlib.sha256(str(bundle_dir.resolve() if bundle_dir else "default").encode("utf-8")).hexdigest()[:12]
+    tmpl_dir = Path(tempfile.gettempdir()) / f"halo_swe_base_venv_{py_ver}_{bkey}"
+    ready_marker = tmpl_dir / ".ready_v5"
+    if ready_marker.is_file():
+        return tmpl_dir
+    with _BASE_VENV_LOCK:
+        if ready_marker.is_file():
+            return tmpl_dir
+        if tmpl_dir.exists():
+            shutil.rmtree(tmpl_dir, ignore_errors=True)
+        subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(tmpl_dir)], check=True, timeout=60)
+        sp = _find_venv_site_packages(tmpl_dir)
+        bin_dir = tmpl_dir / "bin"
+        (sp / "imp.py").write_text(IMP_SHIM_SOURCE, encoding="utf-8")
+
+        bwrap_entry = bin_dir / "_halo_bwrap_entry.py"
+        bwrap_entry.write_text(BWRAP_ENTRY_SOURCE, encoding="utf-8")
+        bwrap_entry.chmod(0o755)
+
+        # Discover offline core test-runner and PEP 517 editable build-backend wheels from bundle
+        core_targets = {
+            "pytest",
+            "pytest_timeout",
+            "pluggy",
+            "iniconfig",
+            "packaging",
+            "editables",
+            "pygments",
+            "tomli",
+            "pip",
+            "setuptools",
+            "wheel",
+            "setuptools_scm",
+            "vcs_versioning",
+            "hatchling",
+            "hatch_vcs",
+            "flit_core",
+            "poetry_core",
+            "pdm_backend",
+            "standard_telnetlib",
+            "pathspec",
+            "trove_classifiers",
+            "pyproject_hooks",
+            "calver",
+            "typing_extensions",
+        }
+        search_dirs: list[Path] = []
+        if bundle_dir is not None:
+            if (bundle_dir / "wheels_pool").is_dir():
+                search_dirs.append(bundle_dir / "wheels_pool")
+            if (bundle_dir / "wheels").is_dir():
+                search_dirs.append(bundle_dir / "wheels")
+                for sub in sorted((bundle_dir / "wheels").iterdir())[:40]:
+                    if sub.is_dir():
+                        search_dirs.append(sub)
+
+        best_core: dict[str, tuple[int, tuple, Path]] = {}
+        for sdir in search_dirs:
+            try:
+                fnames = os.listdir(sdir)
+            except OSError:
+                continue
+            for fn in fnames:
+                if not fn.endswith(".whl"):
+                    continue
+                parts = fn[:-4].split("-")
+                if len(parts) < 5:
+                    continue
+                np = _norm_pkg_name(parts[0])
+                if np not in core_targets:
+                    continue
+                prio = _is_wheel_compatible_for_python(fn, sys.version_info.major, sys.version_info.minor)
+                if prio <= 0:
+                    continue
+                vt = tuple(int(x) if x.isdigit() else x for x in re.split(r"([0-9]+)", parts[1]) if x)
+                cand_key = (prio, vt)
+                if np not in best_core or cand_key > (best_core[np][0], best_core[np][1]):
+                    best_core[np] = (prio, vt, sdir / fn)
+
+        for _, _, w_path in best_core.values():
+            try:
+                _extract_wheel_into_env(w_path, sp, bin_dir)
+            except Exception:
+                pass
+
+        # Fallback to copying host pure-Python pytest/pluggy/iniconfig/packaging/pip/setuptools if bundle had none
+        for mod_name in ("pytest", "_pytest", "pluggy", "iniconfig", "packaging", "pytest_timeout", "pip", "setuptools", "pkg_resources", "wheel"):
+            if not (sp / mod_name).exists() and not (sp / f"{mod_name}.py").exists():
+                try:
+                    import importlib.util  # noqa: PLC0415
+
+                    spec = importlib.util.find_spec(mod_name)
+                    if spec and spec.submodule_search_locations:
+                        src_p = Path(list(spec.submodule_search_locations)[0])
+                        shutil.copytree(src_p, sp / mod_name, dirs_exist_ok=True)
+                    elif spec and spec.origin and Path(spec.origin).is_file():
+                        shutil.copy2(spec.origin, sp / Path(spec.origin).name)
+                except Exception:
+                    pass
+
+        pytest_bin = bin_dir / "pytest"
+        if not pytest_bin.exists():
+            pytest_bin.write_text("#!/usr/bin/env python3\nimport sys, pytest\nsys.exit(pytest.main())\n", encoding="utf-8")
+            pytest_bin.chmod(0o755)
+
+        if (sp / "pip").is_dir():
+            for pip_name in ("pip", "pip3"):
+                pip_bin = bin_dir / pip_name
+                if not pip_bin.exists():
+                    pip_bin.write_text(
+                        "#!/usr/bin/env python3\nimport sys\nfrom pip._internal.cli.main import main\nsys.exit(main())\n",
+                        encoding="utf-8",
+                    )
+                    pip_bin.chmod(0o755)
+
+        ready_marker.write_text(utc_now() + "\n", encoding="utf-8")
+        return tmpl_dir
+
+
+def _install_editable_workspace_offline(
+    workspace_dir: Path,
+    venv_dir: Path,
+    mod_name_hint: str | None = None,
+    guest_workspace: str = "/workspace",
+) -> None:
+    """Zero-`pip`, zero-network editable install fallback of `workspace_dir` into `venv_dir`."""
+    sp = _find_venv_site_packages(venv_dir)
+    bin_dir = venv_dir / "bin"
+
+    # 1. Determine import root(s) and prepend ahead of site-packages so edited workspace shadows any pre-extracted wheel
+    pth_targets: list[str] = []
+    src_dir = workspace_dir / "src"
+    if src_dir.is_dir():
+        has_pkg_in_src = False
+        if mod_name_hint and ((src_dir / mod_name_hint).exists() or (src_dir / f"{mod_name_hint}.py").exists()):
+            has_pkg_in_src = True
+        else:
+            for child in src_dir.iterdir():
+                if (child.is_dir() and (child / "__init__.py").is_file()) or (child.is_file() and child.suffix == ".py"):
+                    has_pkg_in_src = True
+                    break
+        if has_pkg_in_src:
+            pth_targets.append(f"{guest_workspace}/src")
+    pth_targets.append(guest_workspace)
+    dedup_targets = list(dict.fromkeys(pth_targets))
+    nspkg_hook = (
+        f"import os, sys; _t = {dedup_targets!r}; "
+        "sys.path[:0] = [p for p in _t if p not in sys.path]; "
+        "[getattr(m, '__path__', None) is not None and os.path.isdir(os.path.join(p, *k.split('.'))) "
+        "and os.path.join(p, *k.split('.')) not in m.__path__ "
+        "and m.__path__.insert(0, os.path.join(p, *k.split('.'))) "
+        "for k, m in list(sys.modules.items()) for p in reversed(_t)]\n"
+    )
+    (sp / "aaa_workspace_editable.pth").write_text(nspkg_hook, encoding="utf-8")
+    (sp / "zzz_workspace_editable.pth").write_text(nspkg_hook, encoding="utf-8")
+
+    # 2. Extract package name, version, SCM version_file targets, and entry_points
+    pkg_name: str | None = None
+    pkg_version: str = "0.1.0.dev0"
+    entry_points: dict[str, dict[str, str]] = {}
+    scm_version_files: list[str] = []
+
+    pyproj = workspace_dir / "pyproject.toml"
+    if pyproj.is_file():
+        try:
+            tdata = tomllib.loads(pyproj.read_text(encoding="utf-8", errors="replace"))
+            proj = tdata.get("project") or {}
+            if isinstance(proj.get("name"), str):
+                pkg_name = proj["name"]
+            if isinstance(proj.get("version"), str):
+                pkg_version = proj["version"]
+            scripts = proj.get("scripts") or {}
+            if isinstance(scripts, dict) and scripts:
+                entry_points.setdefault("console_scripts", {}).update({str(k): str(v) for k, v in scripts.items()})
+            eps = proj.get("entry-points") or {}
+            if isinstance(eps, dict):
+                for grp, mapping in eps.items():
+                    if isinstance(mapping, dict):
+                        entry_points.setdefault(str(grp), {}).update({str(k): str(v) for k, v in mapping.items()})
+            tool_tbl = tdata.get("tool") or {}
+            scm_tbl = tool_tbl.get("setuptools_scm") or {}
+            if isinstance(scm_tbl, dict):
+                for vf_key in ("write_to", "version_file"):
+                    if isinstance(scm_tbl.get(vf_key), str) and scm_tbl[vf_key].strip():
+                        scm_version_files.append(scm_tbl[vf_key].strip())
+            hatch_vcs = (((tool_tbl.get("hatch") or {}).get("build") or {}).get("hooks") or {}).get("vcs") or {}
+            if isinstance(hatch_vcs, dict) and isinstance(hatch_vcs.get("version-file"), str):
+                scm_version_files.append(hatch_vcs["version-file"].strip())
+            poetry = tool_tbl.get("poetry") or {}
+            if not pkg_name and isinstance(poetry.get("name"), str):
+                pkg_name = poetry["name"]
+            if pkg_version == "0.1.0.dev0" and isinstance(poetry.get("version"), str):
+                pkg_version = poetry["version"]
+            p_scripts = poetry.get("scripts") or {}
+            if isinstance(p_scripts, dict):
+                for k, v in p_scripts.items():
+                    if isinstance(v, str):
+                        entry_points.setdefault("console_scripts", {})[str(k)] = v
+                    elif isinstance(v, dict) and isinstance(v.get("callable"), str):
+                        entry_points.setdefault("console_scripts", {})[str(k)] = v["callable"]
+        except Exception:
+            pass
+
+    setup_cfg = workspace_dir / "setup.cfg"
+    if setup_cfg.is_file():
+        cp = configparser.ConfigParser()
+        try:
+            cp.read_string(setup_cfg.read_text(encoding="utf-8", errors="replace"))
+            if not pkg_name and cp.has_option("metadata", "name"):
+                pkg_name = cp.get("metadata", "name").strip()
+            if pkg_version == "0.1.0.dev0" and cp.has_option("metadata", "version"):
+                raw_v = cp.get("metadata", "version").strip()
+                if not raw_v.startswith(("attr:", "file:")):
+                    pkg_version = raw_v
+            if cp.has_section("options.entry_points"):
+                for grp in cp.options("options.entry_points"):
+                    raw_lines = cp.get("options.entry_points", grp)
+                    for ln in raw_lines.splitlines():
+                        if "=" in ln:
+                            k, v = ln.split("=", 1)
+                            entry_points.setdefault(grp.strip(), {})[k.strip()] = v.strip()
+        except Exception:
+            pass
+
+    setup_py = workspace_dir / "setup.py"
+    if setup_py.is_file() and (not pkg_name or not entry_points):
+        try:
+            tree = ast.parse(setup_py.read_text(encoding="utf-8", errors="replace"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", "")) == "setup":
+                    for kw in node.keywords:
+                        if kw.arg == "name" and not pkg_name and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                            pkg_name = kw.value.value
+                        elif kw.arg == "version" and pkg_version == "0.1.0.dev0" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                            pkg_version = kw.value.value
+                        elif kw.arg == "entry_points" and isinstance(kw.value, ast.Dict):
+                            for gk, gv in zip(kw.value.keys, kw.value.values):
+                                if isinstance(gk, ast.Constant) and isinstance(gk.value, str) and isinstance(gv, (ast.List, ast.Tuple)):
+                                    for elt in gv.elts:
+                                        if isinstance(elt, ast.Constant) and isinstance(elt.value, str) and "=" in elt.value:
+                                            ek, ev = elt.value.split("=", 1)
+                                            entry_points.setdefault(gk.value.strip(), {})[ek.strip()] = ev.strip()
+        except Exception:
+            pass
+
+    if not pkg_name:
+        pkg_name = mod_name_hint or workspace_dir.name
+
+    # Resolve dynamic __version__ from package __init__.py when version remained placeholder or attr:
+    if pkg_version.startswith(("attr:", "0.1.0.dev0")):
+        cand_inits = []
+        if mod_name_hint:
+            cand_inits.extend([src_dir / mod_name_hint / "__init__.py", workspace_dir / mod_name_hint / "__init__.py"])
+        if pkg_name:
+            np_init = _norm_pkg_name(pkg_name)
+            cand_inits.extend([src_dir / np_init / "__init__.py", workspace_dir / np_init / "__init__.py"])
+        for init_f in cand_inits:
+            if init_f.is_file():
+                m_ver = re.search(r'^__version__\s*=\s*[\'"]([^\'"]+)[\'"]', init_f.read_text(encoding="utf-8", errors="replace"), re.M)
+                if m_ver:
+                    pkg_version = m_ver.group(1)
+                    break
+
+    safe_ver = re.sub(r"[^A-Za-z0-9._+!]", ".", pkg_version).strip(".") or "0.1.0"
+    norm_self = _norm_pkg_name(pkg_name)
+
+    # Materialize missing setuptools_scm / hatch-vcs version files (e.g. geoutils/_version.py)
+    for rel_vf in scm_version_files:
+        vf_path = (workspace_dir / rel_vf).resolve()
+        try:
+            vf_path.relative_to(workspace_dir.resolve())
+        except ValueError:
+            continue
+        if not vf_path.exists():
+            vf_path.parent.mkdir(parents=True, exist_ok=True)
+            vf_path.write_text(
+                f"__version__ = version = {safe_ver!r}\n__version_tuple__ = version_tuple = (0, 1, 0)\n",
+                encoding="utf-8",
+            )
+
+    # Remove pre-seeded non-runner packages in site-packages that would shadow the workspace under test (e.g. pypa/wheel)
+    protected_runner_mods = {"pip", "pytest", "_pytest", "pluggy", "pytest_timeout"}
+    candidate_self_mods = {norm_self}
+    if mod_name_hint:
+        candidate_self_mods.add(_norm_pkg_name(mod_name_hint))
+    for sm in sorted(candidate_self_mods):
+        if not sm or sm in protected_runner_mods:
+            continue
+        has_in_ws = any(
+            (base_d / sm / "__init__.py").is_file() or (base_d / f"{sm}.py").is_file()
+            for base_d in (src_dir, workspace_dir)
+            if base_d.is_dir()
+        )
+        if has_in_ws:
+            if (sp / sm).is_dir():
+                shutil.rmtree(sp / sm, ignore_errors=True)
+            if (sp / f"{sm}.py").is_file():
+                (sp / f"{sm}.py").unlink(missing_ok=True)
+            for old_di in list(sp.glob(f"{sm}-*.dist-info")):
+                shutil.rmtree(old_di, ignore_errors=True)
+
+    dist_info = sp / f"{norm_self}-{safe_ver}.dist-info"
+    if not dist_info.exists():
+        dist_info.mkdir(parents=True, exist_ok=True)
+        (dist_info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {pkg_name}\nVersion: {safe_ver}\n", encoding="utf-8")
+        (dist_info / "INSTALLER").write_text("halo-offline-editable\n", encoding="utf-8")
+        if entry_points:
+            ep_lines: list[str] = []
+            for grp, mapping in entry_points.items():
+                ep_lines.append(f"[{grp}]")
+                for ek, ev in mapping.items():
+                    ep_lines.append(f"{ek} = {ev}")
+                ep_lines.append("")
+            (dist_info / "entry_points.txt").write_text("\n".join(ep_lines), encoding="utf-8")
+
+    for s_name, s_spec in entry_points.get("console_scripts", {}).items():
+        _write_console_script_shim(bin_dir, s_name, s_spec)
+
+
+class BwrapSandbox:
+    """Zero-Docker, network-isolated Linux `bubblewrap` (`bwrap`) sandbox with per-task `--without-pip` venv."""
+
+    is_host_sandbox = True
+
+    def __init__(
+        self,
+        stage_root: Path,
+        bundle_dir: Path | None = None,
+        extra_env: dict[str, str] | None = None,
+        use_bwrap: bool = True,
+    ) -> None:
+        self.stage_root = stage_root
+        self.bundle_dir = bundle_dir
+        self.extra_env = dict(extra_env or {})
+        self.use_bwrap = use_bwrap
+        self.py_version = (sys.version_info.major, sys.version_info.minor)
+        self._roots: dict[str, Path] = {}
+
+    def start(self) -> str:
+        cid = f"sbx_{uuid.uuid4().hex[:12]}"
+        root = self.stage_root / cid
+        for sub in ("workspace", "tmp", "wheels"):
+            (root / sub).mkdir(parents=True, exist_ok=True)
+        base_tmpl = _ensure_base_venv_template(self.bundle_dir)
+        shutil.copytree(base_tmpl, root / "venv", symlinks=True, copy_function=_hardlink_or_copy)
+        self._roots[cid] = root
+        return cid
+
+    def stop(self, cid: str) -> None:
+        root = self._roots.pop(cid, None)
+        if root is not None and root.exists():
+            shutil.rmtree(root, ignore_errors=True)
+
+    def get_root(self, cid: str) -> Path:
+        return self._roots[cid]
+
+    def _translate_guest_path(self, cid: str, guest_path: str) -> Path:
+        root = self._roots[cid]
+        gp = guest_path.strip()
+        if gp == "/workspace" or gp.startswith("/workspace/"):
+            rel = gp[len("/workspace") :].lstrip("/")
+            return (root / "workspace" / rel) if rel else (root / "workspace")
+        if gp == "/tmp" or gp.startswith("/tmp/"):
+            rel = gp[len("/tmp") :].lstrip("/")
+            return (root / "tmp" / rel) if rel else (root / "tmp")
+        if gp == "/var/tmp" or gp.startswith("/var/tmp/"):
+            rel = gp[len("/var/tmp") :].lstrip("/")
+            return (root / "tmp" / rel) if rel else (root / "tmp")
+        if gp == "/wheels" or gp.startswith("/wheels/"):
+            rel = gp[len("/wheels") :].lstrip("/")
+            return (root / "wheels" / rel) if rel else (root / "wheels")
+        rel_fallback = gp.lstrip("/")
+        return root / "tmp" / rel_fallback
+
+    def copy_to(self, cid: str, src: Path, dst: str) -> None:
+        host_dst = self._translate_guest_path(cid, dst)
+        if dst.endswith("/") or host_dst.is_dir():
+            host_dst.mkdir(parents=True, exist_ok=True)
+            target = host_dst / src.name
+        else:
+            host_dst.parent.mkdir(parents=True, exist_ok=True)
+            target = host_dst
+        if src.is_dir():
+            shutil.copytree(src, target, dirs_exist_ok=True)
+        else:
+            shutil.copy2(src, target)
+
+    def copy_from(self, cid: str, src: str, dst: Path) -> bool:
+        host_src = self._translate_guest_path(cid, src)
+        if not host_src.exists():
+            return False
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if host_src.is_dir():
+            shutil.copytree(host_src, dst, dirs_exist_ok=True)
+        else:
+            shutil.copy2(host_src, dst)
+        return True
+
+    def exec(self, cid: str, command: str, timeout: int = 120) -> ExecResult:
+        root = self._roots[cid]
+        ws = root / "workspace"
+        tp = root / "tmp"
+        wh = root / "wheels"
+        venv = root / "venv"
+
+        if self.use_bwrap:
+            guest_venv = "/swe_venv"
+            bwrap_mode = detect_bwrap_mode()
+            ns_flags = ["--unshare-user", "--uid", "0", "--gid", "0", "--unshare-net"] if bwrap_mode == "user_net" else ["--unshare-net"]
+            cmd: list[str] = ["bwrap", *ns_flags, "--die-with-parent", "--clearenv"]
+            for entry in sorted(os.listdir("/")):
+                if entry in {"workspace", "wheels", "swe_venv", "tmp", "proc", "dev", "sys", "root", "home", "mnt", "run", "s"}:
+                    continue
+                full = "/" + entry
+                if os.path.islink(full):
+                    cmd.extend(["--symlink", os.readlink(full), full])
+                elif os.path.isdir(full):
+                    cmd.extend(["--ro-bind", full, full])
+            cmd.extend(
+                [
+                    "--dev",
+                    "/dev",
+                    "--proc",
+                    "/proc",
+                    "--bind",
+                    str(tp),
+                    "/tmp",
+                    "--bind",
+                    str(ws),
+                    "/workspace",
+                    "--bind",
+                    str(wh),
+                    "/wheels",
+                    "--bind",
+                    str(venv),
+                    guest_venv,
+                    "--chdir",
+                    "/workspace",
+                    "--setenv",
+                    "PATH",
+                    f"{guest_venv}/bin:/usr/local/bin:/usr/bin:/bin",
+                    "--setenv",
+                    "VIRTUAL_ENV",
+                    guest_venv,
+                    "--setenv",
+                    "HOME",
+                    "/tmp",
+                    "--setenv",
+                    "TMPDIR",
+                    "/tmp",
+                    "--setenv",
+                    "TEST_TMPDIR",
+                    "/tmp",
+                    "--setenv",
+                    "LANG",
+                    "C.UTF-8",
+                    "--setenv",
+                    "LC_ALL",
+                    "C.UTF-8",
+                    "--setenv",
+                    "TZ",
+                    "UTC",
+                    "--setenv",
+                    "PIP_NO_INDEX",
+                    "1",
+                    "--setenv",
+                    "GIT_AUTHOR_NAME",
+                    "Agent",
+                    "--setenv",
+                    "GIT_AUTHOR_EMAIL",
+                    "agent@eval",
+                    "--setenv",
+                    "GIT_COMMITTER_NAME",
+                    "Agent",
+                    "--setenv",
+                    "GIT_COMMITTER_EMAIL",
+                    "agent@eval",
+                ]
+            )
+            for k, v in self.extra_env.items():
+                cmd.extend(["--setenv", str(k), str(v)])
+            if bwrap_mode == "user_net" and (venv / "bin" / "_halo_bwrap_entry.py").is_file():
+                cmd.extend([f"{guest_venv}/bin/python3", f"{guest_venv}/bin/_halo_bwrap_entry.py", command])
+            else:
+                cmd.extend(["/bin/sh", "-c", command])
+            run_kwargs: dict[str, Any] = {}
+        else:
+            # Restricted container fallback when user namespaces are disabled: isolated venv + scrubbed env + rewritten /workspace -> ws
+            rewritten = command.replace("/workspace", str(ws))
+            env = {
+                "PATH": f"{venv / 'bin'}:/usr/local/bin:/usr/bin:/bin",
+                "VIRTUAL_ENV": str(venv),
+                "HOME": str(tp),
+                "TMPDIR": str(tp),
+                "TEST_TMPDIR": str(tp),
+                "LANG": "C.UTF-8",
+                "LC_ALL": "C.UTF-8",
+                "TZ": "UTC",
+                "PIP_NO_INDEX": "1",
+                "GIT_AUTHOR_NAME": "Agent",
+                "GIT_AUTHOR_EMAIL": "agent@eval",
+                "GIT_COMMITTER_NAME": "Agent",
+                "GIT_COMMITTER_EMAIL": "agent@eval",
+            }
+            env.update(self.extra_env)
+            cmd = ["/bin/sh", "-c", rewritten]
+            run_kwargs = {"cwd": str(ws), "env": env}
+
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
+            start_new_session=True,
+            **run_kwargs,
+        )
+        try:
+            out, err = proc.communicate(timeout=timeout)
+            return ExecResult(proc.returncode, out or "", err or "", timed_out=False)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                proc.kill()
+            out, err = proc.communicate()
+            return ExecResult(-1, out or "", err or "", timed_out=True)
+
+
 class DockerSandbox:
+    is_host_sandbox = False
+    py_version = (3, 13)
+
     def __init__(self, image: str = SANDBOX_IMAGE, extra_env: dict[str, str] | None = None) -> None:
         self.image = image
         self.extra_env = dict(extra_env or {})
@@ -563,6 +1326,28 @@ class DockerSandbox:
     def copy_from(self, cid: str, src: str, dst: Path) -> bool:
         proc = subprocess.run(["docker", "cp", f"{cid}:{src}", str(dst)], capture_output=True, timeout=120)
         return proc.returncode == 0
+
+
+def build_sandbox(
+    sandbox_mode: str,
+    *,
+    task_tmp: Path,
+    bundle_dir: Path | None = None,
+    extra_env: dict[str, str] | None = None,
+) -> tuple[DockerSandbox | BwrapSandbox, str]:
+    backend = resolve_sandbox_backend(sandbox_mode)
+    if backend == "docker":
+        ensure_sandbox_docker_image(SANDBOX_IMAGE)
+        return DockerSandbox(SANDBOX_IMAGE, extra_env=extra_env), "docker"
+    return (
+        BwrapSandbox(
+            stage_root=task_tmp,
+            bundle_dir=bundle_dir,
+            extra_env=extra_env,
+            use_bwrap=(backend == "bwrap"),
+        ),
+        backend,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -794,60 +1579,57 @@ def validate_junit_xml(
 # Wheel & Workspace Container Preparation
 # ---------------------------------------------------------------------------
 
-def _is_wheel_compatible_py313(filename: str) -> bool:
-    base = os.path.basename(filename)
-    if not base.endswith(".whl"):
-        return False
-    parts = base[:-4].split("-")
-    if len(parts) < 5:
-        return False
-    py_tag, abi_tag = parts[-3], parts[-2]
-    if abi_tag in ("cp38", "cp39", "cp310", "cp311", "cp312") and py_tag in ("cp38", "cp39", "cp310", "cp311", "cp312"):
-        return False
-    return abi_tag == "none" or "abi3" in abi_tag or "cp313" in py_tag
-
-
 def _version_tuple(v: str) -> tuple:
     return tuple(int(x) if x.isdigit() else x for x in re.split(r"([0-9]+)", v) if x)
 
 
-def _inject_wheels_into_container(docker: DockerSandbox, cid: str, wheels_dir: Path | None, task_tmp: Path) -> None:
+def _inject_wheels_into_container(
+    docker: DockerSandbox | BwrapSandbox,
+    cid: str,
+    wheels_dir: Path | None,
+    task_tmp: Path,
+) -> None:
     if wheels_dir is None or not wheels_dir.is_dir():
         return
-    latest: dict[str, tuple[tuple, Path]] = {}
+    py_maj, py_min = getattr(docker, "py_version", (3, 13))
+    latest: dict[str, tuple[tuple[int, tuple], Path]] = {}
     for fname in os.listdir(wheels_dir):
-        if not _is_wheel_compatible_py313(fname):
+        prio = _is_wheel_compatible_for_python(fname, py_maj, py_min)
+        if prio <= 0:
             continue
         p = wheels_dir / fname
         parts = fname[:-4].split("-")
         pkg_norm = re.sub(r"[-_.]+", "_", parts[0]).lower()
         if pkg_norm in {"pytest", "pytest_timeout", "pytest_asyncio", "pytest_httpbin", "pytest_xdist", "pluggy", "pip", "setuptools", "wheel"}:
-            continue
+            # In BwrapSandbox, allow pytest plugins like pytest_asyncio/pytest_xdist/pytest_httpbin when compatible!
+            if not getattr(docker, "is_host_sandbox", False) or pkg_norm in {"pytest", "pytest_timeout", "pluggy", "pip", "setuptools", "wheel"}:
+                continue
         vt = _version_tuple(parts[1])
-        if pkg_norm not in latest or vt > latest[pkg_norm][0]:
-            latest[pkg_norm] = (vt, p)
+        cand_key = (prio, vt)
+        if pkg_norm not in latest or cand_key > latest[pkg_norm][0]:
+            latest[pkg_norm] = (cand_key, p)
 
     if not latest:
+        return
+
+    if isinstance(docker, BwrapSandbox):
+        root = docker.get_root(cid)
+        sp = _find_venv_site_packages(root / "venv")
+        bin_dir = root / "venv" / "bin"
+        for _, w_path in latest.values():
+            try:
+                _extract_wheel_into_env(w_path, sp, bin_dir)
+            except Exception:
+                pass
         return
 
     staging = task_tmp / "sp_stage"
     staging.mkdir(parents=True, exist_ok=True)
     for _, w_path in latest.values():
         try:
-            with zipfile.ZipFile(w_path, "r") as zf:
-                members = [m for m in zf.infolist() if not m.filename.endswith((".pyc", "/RECORD"))]
-                zf.extractall(staging, members=members)
+            _extract_wheel_into_env(w_path, staging, None)
         except Exception:
             pass
-    for data_dir in list(staging.glob("*.data")):
-        for sub_name in ("purelib", "platlib"):
-            sub_dir = data_dir / sub_name
-            if sub_dir.is_dir():
-                for item in sub_dir.iterdir():
-                    dest = staging / item.name
-                    if not dest.exists():
-                        shutil.move(str(item), str(dest))
-        shutil.rmtree(data_dir, ignore_errors=True)
 
     sp_tar = task_tmp / "sp_bundle.tar"
     subprocess.run(["tar", "-cf", str(sp_tar), "-C", str(staging), "."], check=True)
@@ -956,7 +1738,7 @@ def resolve_task_snapshot_and_wheels(
 
 
 def _prepare_task_container(
-    docker: DockerSandbox,
+    docker: DockerSandbox | BwrapSandbox,
     cid: str,
     task: dict[str, Any],
     bundle_dir: Path,
@@ -967,6 +1749,92 @@ def _prepare_task_container(
     tid = str(task.get("instance_id") or task.get("task_id") or task["id"])
     repo = str(task.get("repo") or "")
     snapshot_path, resolved_wheels = resolve_task_snapshot_and_wheels(bundle_dir, tid, task_tmp)
+
+    mod_name: str | None = None
+    modules_path = bundle_dir / "modules.json"
+    if modules_path.is_file():
+        mtable = json.loads(modules_path.read_text(encoding="utf-8"))
+        mentry = mtable.get(tid) or {}
+        mod_name = mentry.get("module")
+
+    if isinstance(docker, BwrapSandbox):
+        root = docker.get_root(cid)
+        _safe_extract_archive(snapshot_path, root / "workspace")
+        git_info = root / "workspace" / ".git" / "info"
+        git_info.mkdir(parents=True, exist_ok=True)
+        excl = git_info / "exclude"
+        prev_excl = excl.read_text(encoding="utf-8", errors="replace") if excl.is_file() else ""
+        excl.write_text(
+            prev_excl + "\n__pycache__/\n*.pyc\n.pytest_cache/\n*.egg-info/\nbuild/\ndist/\n.coverage\n.adk_exec_*.py\n",
+            encoding="utf-8",
+        )
+        _inject_wheels_into_container(docker, cid, resolved_wheels, task_tmp)
+
+        if resolved_wheels and resolved_wheels.is_dir():
+            py_maj, py_min = docker.py_version
+            for whl in resolved_wheels.glob("*.whl"):
+                if _is_wheel_compatible_for_python(whl.name, py_maj, py_min) > 0:
+                    dst_w = root / "wheels" / whl.name
+                    if not dst_w.exists():
+                        try:
+                            os.link(whl, dst_w)
+                        except OSError:
+                            shutil.copy2(whl, dst_w)
+
+        guest_ws = "/workspace" if docker.use_bwrap else str(root / "workspace")
+        guest_wh = "/wheels" if docker.use_bwrap else str(root / "wheels")
+        pip_ed = docker.exec(
+            cid,
+            f"python3 -m pip install --no-index --find-links={shlex.quote(guest_wh)} --no-build-isolation --no-deps -e {shlex.quote(guest_ws)}",
+            timeout=120,
+        )
+
+        setup_script = bundle_dir / "sandbox" / "setup.py"
+        if not setup_script.is_file():
+            setup_script = bundle_dir / "setup.py"
+        if setup_script.is_file():
+            docker.copy_to(cid, setup_script, "/tmp/setup.py")
+            docker.exec(cid, f"python3 /tmp/setup.py --fast-path {shlex.quote(repo)} && rm -f /tmp/setup.py", timeout=180)
+
+        setup_prof_path = bundle_dir / "setup-profile.json"
+        if setup_prof_path.is_file():
+            sprof = json.loads(setup_prof_path.read_text(encoding="utf-8"))
+            if tid in set(sprof.get("required_admitted_task_ids") or ()):
+                pip_ed2 = docker.exec(
+                    cid,
+                    f"python3 -m pip install --no-index --find-links={shlex.quote(guest_wh)} --no-build-isolation --no-deps -e {shlex.quote(guest_ws)}",
+                    timeout=120,
+                )
+                if pip_ed2.exit_code == 0:
+                    pip_ed = pip_ed2
+
+        _install_editable_workspace_offline(
+            root / "workspace",
+            root / "venv",
+            mod_name_hint=mod_name,
+            guest_workspace=guest_ws,
+        )
+
+        qual_prof_path = bundle_dir / "qualification-profile.json"
+        if qual_prof_path.is_file():
+            qprof = json.loads(qual_prof_path.read_text(encoding="utf-8"))
+            tenacity_ids = set((qprof.get("evaluation_setup_rules") or {}).get("tenacity_task_ids") or ())
+            if tid in tenacity_ids and resolved_wheels and resolved_wheels.is_dir():
+                sp = _find_venv_site_packages(root / "venv")
+                for whl in resolved_wheels.glob("pytest_timeout-*.whl"):
+                    try:
+                        _extract_wheel_into_env(whl, sp, root / "venv" / "bin")
+                    except Exception:
+                        pass
+
+        _configure_pytest_workspace(docker, cid, overwrite=False)
+        commit_msg = "baseline" if is_agent_container else "eval_baseline"
+        docker.exec(
+            cid,
+            f'cd /workspace && git add -A && git commit -m "{commit_msg}" --allow-empty -q && git tag -f _swegemma_baseline',
+            timeout=60,
+        )
+        return
 
     docker.copy_to(cid, snapshot_path, f"/tmp/{snapshot_path.name}")
     ext = docker.exec(
@@ -1024,18 +1892,13 @@ def _prepare_task_container(
     _configure_pytest_workspace(docker, cid, overwrite=False)
 
     # Ensure workspace import visibility via .pth when modules.json is provided and no editable .egg-info installed
-    modules_path = bundle_dir / "modules.json"
-    if modules_path.is_file():
-        mtable = json.loads(modules_path.read_text(encoding="utf-8"))
-        mentry = mtable.get(tid) or {}
-        mod_name = mentry.get("module")
-        if mod_name:
-            pth_cmd = (
-                "python3 -S -c \"import pathlib; ws=pathlib.Path('/workspace'); sp=pathlib.Path('/usr/local/lib/python3.13/site-packages'); "
-                f"target = str(ws/'src') if (ws/'src'/{mod_name!r}).exists() or (ws/'src'/{(mod_name + '.py')!r}).exists() else str(ws); "
-                "(sp/'_workspace_editable.pth').write_text(target + '\\n')\""
-            )
-            docker.exec(cid, pth_cmd, timeout=30)
+    if mod_name:
+        pth_cmd = (
+            "python3 -S -c \"import pathlib; ws=pathlib.Path('/workspace'); sp=pathlib.Path('/usr/local/lib/python3.13/site-packages'); "
+            f"target = str(ws/'src') if (ws/'src'/{mod_name!r}).exists() or (ws/'src'/{(mod_name + '.py')!r}).exists() else str(ws); "
+            "(sp/'_workspace_editable.pth').write_text(target + '\\n')\""
+        )
+        docker.exec(cid, pth_cmd, timeout=30)
 
     commit_msg = "baseline" if is_agent_container else "eval_baseline"
     docker.exec(
@@ -1107,9 +1970,12 @@ def verify_patch_standalone(
     bundle_dir: Path,
     agent_patch: str,
     task_tmp: Path,
+    *,
+    sandbox_mode: str = "auto",
 ) -> dict[str, Any]:
-    """Grade `agent_patch` in a clean Docker verification container (Container B)."""
+    """Grade `agent_patch` in a clean verification sandbox (Container B: `bwrap` primary, `local-venv`, or `docker`)."""
     t0 = time.monotonic()
+    task_tmp.mkdir(parents=True, exist_ok=True)
     tid = str(task.get("instance_id") or task.get("task_id") or task["id"])
     repo = str(task.get("repo") or "")
     test_patch = str(task.get("test_patch") or "")
@@ -1133,7 +1999,7 @@ def verify_patch_standalone(
         if tid in set((qprof.get("evaluation_setup_rules") or {}).get("tenacity_task_ids") or ()):
             extra_env["PYTEST_ADDOPTS"] = "-p timeout --timeout=30 --timeout-method=signal"
 
-    docker = DockerSandbox(SANDBOX_IMAGE, extra_env=extra_env)
+    docker, backend_used = build_sandbox(sandbox_mode, task_tmp=task_tmp, bundle_dir=bundle_dir, extra_env=extra_env)
     cid = docker.start()
     try:
         _prepare_task_container(docker, cid, task, bundle_dir, task_tmp, is_agent_container=False)
@@ -1147,6 +2013,7 @@ def verify_patch_standalone(
                     "resolved": False,
                     "test_exit_code": rc_apply,
                     "effective_patch_bytes": len(effective_patch),
+                    "sandbox_backend": backend_used,
                     "error": f"Failed to apply agent patch: {err_apply[:300]}",
                     "duration_seconds": round(time.monotonic() - t0, 2),
                 }
@@ -1173,6 +2040,7 @@ def verify_patch_standalone(
                     "resolved": False,
                     "test_exit_code": -1,
                     "effective_patch_bytes": len(effective_patch),
+                    "sandbox_backend": backend_used,
                     "error": f"Failed to apply test_patch: {err_tp[:300]}",
                     "duration_seconds": round(time.monotonic() - t0, 2),
                 }
@@ -1214,10 +2082,13 @@ def verify_patch_standalone(
             elif stdout_invalid:
                 resolved = False
                 err_msg = "Pytest stdout summary indicates zero passing tests"
+        else:
+            err_msg = ((test_res.stderr or "") + "\n" + (test_res.stdout or "")).strip()[-300:] or None
         return {
             "resolved": resolved,
             "test_exit_code": test_res.exit_code,
             "effective_patch_bytes": len(effective_patch),
+            "sandbox_backend": backend_used,
             "error": err_msg,
             "duration_seconds": round(time.monotonic() - t0, 2),
         }
@@ -1344,8 +2215,8 @@ def run_single_task_standalone(
     served_model: str,
     seed: int,
     real_minutes: float = 15.0,
+    sandbox_mode: str = "auto",
 ) -> dict[str, Any]:
-    ensure_sandbox_docker_image(SANDBOX_IMAGE)
     task = json.loads(task_line)
     w_seed = wire_seed(seed, task_id)
     task_tmp = native_stage_root / "standalone_tmp" / task_id
@@ -1371,7 +2242,7 @@ def run_single_task_standalone(
             extra_env["PYTEST_ADDOPTS"] = "-p timeout --timeout=30 --timeout-method=signal"
 
     target_test_files = list(task.get("test_files") or []) or extract_test_files_from_patch(str(task.get("test_patch") or ""))
-    docker = DockerSandbox(SANDBOX_IMAGE, extra_env=extra_env)
+    docker, backend_used = build_sandbox(sandbox_mode, task_tmp=task_tmp, bundle_dir=bundle_dir, extra_env=extra_env)
     cid = ""
     raw_patch = ""
     try:
@@ -1614,7 +2485,7 @@ def run_single_task_standalone(
             docker.stop(cid)
 
     # Phase 2: Grade in clean Container B
-    verdict = verify_patch_standalone(task, bundle_dir, raw_patch, task_tmp)
+    verdict = verify_patch_standalone(task, bundle_dir, raw_patch, task_tmp, sandbox_mode=sandbox_mode)
     shutil.rmtree(task_tmp, ignore_errors=True)
 
     resolved = bool(verdict["resolved"])
@@ -1640,6 +2511,7 @@ def run_single_task_standalone(
         "tool_calls": tool_calls_used,
         "llm_calls": llm_calls_used,
         "test_exit_code": verdict["test_exit_code"],
+        "sandbox_backend": backend_used,
         "wire_seed": w_seed,
         "wall_seconds": round(time.monotonic() - t0, 1),
         "process_exit": 0,
@@ -1656,6 +2528,11 @@ def run_single_task_standalone(
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--self-test-dev2", action="store_true", help="Verify standalone Container B grading on 2 tasks (gold -> pass, empty -> fail).")
+    p.add_argument("--parity-audit", action="store_true", help="Run gold-patch and zero-patch verification across tasks in parallel.")
+    p.add_argument("--sandbox", default="auto", choices=["auto", "bwrap", "docker", "local-venv"], help="Sandbox isolation backend (default: auto -> bwrap).")
+    p.add_argument("--workers", type=int, default=16, help="Worker count for --parity-audit.")
+    p.add_argument("--limit", type=int, default=None, help="Optional cap on task count for --parity-audit.")
+    p.add_argument("--output-json", type=Path, default=None, help="Output summary JSON path for --parity-audit.")
     p.add_argument("--bundle-dir", type=Path, default=None, help="Local task bundle directory (auto-fetched from --eval-hf-repo when omitted).")
     p.add_argument("--tasks-file", default="tasks.jsonl", help="Tasks JSONL filename inside bundle.")
     p.add_argument("--eval-hf-repo", default=DEFAULT_EVAL_HF_REPO, help="Public HF dataset repo ID for token-free auto-fetch.")
@@ -1669,21 +2546,94 @@ def main() -> int:
             eval_hf_repo=args.eval_hf_repo,
             cache_dir=args.cache_dir,
         )
-        ensure_sandbox_docker_image(SANDBOX_IMAGE)
         lines = [ln for ln in (bundle_dir / args.tasks_file).read_text(encoding="utf-8").splitlines() if ln.strip()][:2]
         with tempfile.TemporaryDirectory() as tmpdir:
             troot = Path(tmpdir)
             for idx, ln in enumerate(lines):
                 t = json.loads(ln)
                 tid = str(t.get("instance_id") or t.get("task_id") or t["id"])
-                gold_res = verify_patch_standalone(t, bundle_dir, t["patch"], troot / f"g_{idx}")
-                empty_res = verify_patch_standalone(t, bundle_dir, "", troot / f"e_{idx}")
+                gold_res = verify_patch_standalone(t, bundle_dir, t["patch"], troot / f"g_{idx}", sandbox_mode=args.sandbox)
+                empty_res = verify_patch_standalone(t, bundle_dir, "", troot / f"e_{idx}", sandbox_mode=args.sandbox)
                 print(f"[{tid}] gold={gold_res} | empty={empty_res}", flush=True)
                 if not gold_res["resolved"] or empty_res["resolved"]:
                     print(f"SELF-TEST FAILED on {tid}!", flush=True)
                     return 1
-        print("SELF-TEST PASSED: 2/2 gold patches passed and 2/2 empty patches failed!", flush=True)
+        print(f"SELF-TEST PASSED ({args.sandbox}): 2/2 gold patches passed and 2/2 empty patches failed!", flush=True)
         return 0
+
+    if args.parity_audit:
+        bundle_dir = ensure_public_eval_bundle(
+            args.bundle_dir,
+            args.tasks_file,
+            eval_hf_repo=args.eval_hf_repo,
+            cache_dir=args.cache_dir,
+        )
+        lines = [ln for ln in (bundle_dir / args.tasks_file).read_text(encoding="utf-8").splitlines() if ln.strip()]
+        if args.limit is not None:
+            lines = lines[: args.limit]
+        # Pre-warm base venv template once before fanning out threads
+        backend = resolve_sandbox_backend(args.sandbox)
+        if backend != "docker":
+            _ensure_base_venv_template(bundle_dir)
+
+        def _audit_one(idx_ln: tuple[int, str]) -> dict[str, Any]:
+            idx, ln = idx_ln
+            t = json.loads(ln)
+            tid = str(t.get("instance_id") or t.get("task_id") or t["id"])
+            with tempfile.TemporaryDirectory() as tmpdir:
+                troot = Path(tmpdir)
+                g_res = verify_patch_standalone(t, bundle_dir, str(t.get("patch") or ""), troot / "g", sandbox_mode=args.sandbox)
+                e_res = verify_patch_standalone(t, bundle_dir, "", troot / "e", sandbox_mode=args.sandbox)
+            return {
+                "idx": idx,
+                "task_id": tid,
+                "repo": str(t.get("repo") or ""),
+                "sandbox_backend": g_res.get("sandbox_backend"),
+                "gold_resolved": bool(g_res["resolved"]),
+                "empty_resolved": bool(e_res["resolved"]),
+                "gold_error": g_res.get("error"),
+                "empty_exit": e_res.get("test_exit_code"),
+                "gold_sec": g_res.get("duration_seconds"),
+                "empty_sec": e_res.get("duration_seconds"),
+            }
+
+        results: list[dict[str, Any]] = []
+        t0 = time.monotonic()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
+            futs = [pool.submit(_audit_one, (i, ln)) for i, ln in enumerate(lines)]
+            for done_i, fut in enumerate(concurrent.futures.as_completed(futs), 1):
+                r = fut.result()
+                results.append(r)
+                if done_i % 25 == 0 or done_i == len(lines) or not r["gold_resolved"] or r["empty_resolved"]:
+                    print(
+                        f"[{utc_now()}] [{done_i}/{len(lines)}] {r['task_id']} "
+                        f"gold={r['gold_resolved']} empty={r['empty_resolved']} ({r['sandbox_backend']}, {r['gold_sec']}s)",
+                        flush=True,
+                    )
+        results.sort(key=lambda x: x["idx"])
+        gold_ok = sum(1 for r in results if r["gold_resolved"])
+        empty_fail_ok = sum(1 for r in results if not r["empty_resolved"])
+        both_ok = sum(1 for r in results if r["gold_resolved"] and not r["empty_resolved"])
+        summary = {
+            "finished_utc": utc_now(),
+            "bundle_dir": str(bundle_dir),
+            "tasks_file": args.tasks_file,
+            "sandbox_backend": backend,
+            "python_version": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+            "total_tasks": len(results),
+            "gold_passed": gold_ok,
+            "empty_rejected": empty_fail_ok,
+            "full_parity_tasks": both_ok,
+            "elapsed_seconds": round(time.monotonic() - t0, 1),
+            "failures": [r for r in results if not r["gold_resolved"] or r["empty_resolved"]],
+        }
+        if args.output_json is not None:
+            out_p = reject_inside_repo(args.output_json)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps({k: v for k, v in summary.items() if k != "failures"}, indent=2), flush=True)
+        return 0 if both_ok == len(results) else 1
+
     p.print_help()
     return 0
 

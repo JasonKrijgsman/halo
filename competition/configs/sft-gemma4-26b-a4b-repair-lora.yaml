@@ -1,14 +1,15 @@
-# Stage 1B SFT: Gemma 4 26B-A4B surgical edit-span LoRA (Big Recipe 1 clean 432-row recipe).
-# Matches proven Adapter 31/Big Recipe 1 geometry (rank 16, train alpha 32, global batch 4, lr 2e-4),
-# served at quarter strength (lora_alpha=8) after sweeping served_alpha in {6, 8, 12} on dev60.
+# Stage 1 SFT (`wcmax-a6`): Gemma 4 26B-A4B White-Circle-policed surgical edit-span LoRA.
+# Trained on 746 zero-flag open-weight fixes across 493 repositories (`JasonKrijgsman/halo-gemma4-swe-posttrain`)
+# with rank 16, train lora_alpha 32, global batch 4, lr 2e-4, 1 epoch, and exported at served lora_alpha=6.
 
 # --- Model ---
 model_name_or_path: google/gemma-4-26B-A4B-it
 moe_balancing: none
 attn_implementation: sdpa
 
-# --- Dataset (Halo PreprocessedDatasetMetadata with surgical edit-span labels) ---
-dataset: /mnt/halo/datasets/gemma4-26b-a4b-repair-sft/preprocessed
+# --- Dataset (Halo PreprocessedDatasetMetadata or HF repo with surgical edit-span labels) ---
+dataset: JasonKrijgsman/halo-gemma4-swe-posttrain
+conversation_field: conversation
 max_length: 16384
 packing: false
 train_on_completions_only: true
@@ -18,7 +19,7 @@ pad_token: <pad>
 # --- Parallelism ---
 expert_parallel_size: 1
 
-# --- PEFT (LoRA on language-model attention, exact Big Recipe 1 geometry) ---
+# --- PEFT (LoRA on language-model attention, exported at served lora_alpha=6) ---
 use_peft: true
 lora_r: 16
 lora_alpha: 32
@@ -30,7 +31,7 @@ lora_target_modules:
 - v_proj
 - o_proj
 
-# --- Training (432 rows / 4 rows per step = 108 optimizer steps) ---
+# --- Training (746 rows / 4 rows per step = 186 optimizer steps) ---
 per_device_train_batch_size: 1
 per_device_eval_batch_size: 1
 gradient_accumulation_steps: 4
@@ -43,17 +44,17 @@ seed: 20261019
 # --- Optimizer & Schedule ---
 learning_rate: 2.0e-04
 lr_scheduler_type: cosine
-warmup_steps: 5
+warmup_steps: 8
 max_grad_norm: 1.0
 
 # --- Checkpointing & Evaluation ---
 eval_strategy: steps
-eval_steps: 36
+eval_steps: 60
 save_strategy: steps
-save_steps: 36
+save_steps: 60
 save_total_limit: 3
 save_only_model: true
-output_dir: /mnt/halo/checkpoints/sft-gemma4-26b-a4b-bigrecipe1-r16
+output_dir: /tmp/halo-sft-gemma4-26b-a4b-wcmax-r16
 
 # --- Logging & Loader ---
 logging_steps: 1

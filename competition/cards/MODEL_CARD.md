@@ -22,7 +22,7 @@ datasets:
   - JasonKrijgsman/halo-gemma4-external124-eval
 ---
 
-# Gemma 4 26B-A4B — White-Circle-Policed Short-Rollout SWE Post-Training (`ft-gemma`)
+# Gemma 4 26B-A4B: White-Circle-Policed Short-Rollout SWE Post-Training (`ft-gemma`)
 
 > **White Circle Halo Competition Submission Artifact (`ft-gemma` track; partner tracks: `white-circle`, `modal`, `lovable`)**
 > - **Team lead:** `@JasonKrijgsman`
@@ -37,14 +37,14 @@ This repository provides PEFT LoRA weights post-trained with unmodified **White 
 
 Three post-training and verification checkpoints are documented under our pre-registered model-lock protocol:
 
-1. **Submitted Final Agent Model — Stage-1 Surgical Edit-Span LoRA (`wcmax-a6`):**
+1. **Submitted Final Agent Model: Stage-1 Surgical Edit-Span LoRA (`wcmax-a6`):**
    - Rank-16 language-model attention LoRA (`q_proj`, `k_proj`, `v_proj`, `o_proj`; trained at `lora_alpha = 32`, served at `lora_alpha = 6`, effective scale `6 / 16 = 0.375`).
    - Trained for 1 epoch (`lr = 2.0e-4`, cosine schedule, effective batch size `4`, `max_length = 16384`, `attn_implementation = sdpa`, `moe_balancing = none`) on **`746` White-Circle-audited open-weight repair rows across `493` Python repositories**, supervising exclusively `<|tool_call>call:edit_file{...}<tool_call|><|tool_response>` spans (`competition/prepare_gemma_repair_sft.py`).
-2. **Experiment 2 — Stage-2 White-Circle-Policed Short-Rollout `OfflineGRPO` Composite (`v8-stepb-pol-a32`):**
+2. **Experiment 2: Stage-2 White-Circle-Policed Short-Rollout `OfflineGRPO` Composite (`v8-stepb-pol-a32`):**
    - Exact algebraic `rank-32` PEFT LoRA composite (`r = 32, lora_alpha = 32`, `competition/modal_stage2_rl.py:_compose_rank32_variants`) combining Stage-1 `wcmax-a6` (`r_1 = 16, s_1 = 6/16`) with Stage-2 `v8_stepb_3e5_policed` (`r_2 = 16, s_2 = 32/16`) directly over unmodified `google/gemma-4-26B-A4B-it` so vLLM Punica kernels serve the two-stage policy in a single adapter without quantization drift.
    - Stage 2 runs unmodified Halo `OfflineGRPOTrainer` (`loss_type = dapo`, `advantage_method = quantile_norm`, `kl_beta = 0.05`, `use_chunked_grpo_logprobs = true`, `drop_degenerate_groups = true`, `lr = 3.0e-5`, `gradient_accumulation_steps = 8` = 1 full 8-branch group/step, `1.0` epoch, `0` non-finite losses across `244` logged steps) over **`406` emitted (`250` non-degenerate) Policed groups** selected from `600` forked mid-episode SWE situations (`4,800` sandboxed 3-tool-call branches sampled on Modal B200).
    - Every rollout branch is graded by both sealed Container B `pytest --junitxml` verification tests and Halo's `WhiteCircleScorer` (`view = full`, 7 SWE integrity, security, and quality policies) using our leak-free `#(-0.5) <= #(+1.0)` + `>= 1` clean-hit group invariant (`competition/build_policed_grpo_rewards.py`). On full 270-task episodes, `v8-stepb-pol-a32` was not worse than `wcmax-a6` (`121 / 270` vs `120 / 270`, `-27` fewer 20-call exhaustions) with no proven full-episode solve-rate gain, so `wcmax-a6` is the submitted final agent model.
-3. **Experiment 3 — Docker-Free 1-Token Gemma Patch Judge (`sft-gemma4-26b-a4b-patch-judge-r16`):**
+3. **Experiment 3: Docker-Free 1-Token Gemma Patch Judge (`sft-gemma4-26b-a4b-patch-judge-r16`):**
    - Rank-16 LoRA (`competition/configs/sft-gemma4-26b-a4b-patch-judge-lora.yaml`) trained via `scripts/training/sft.py` on **`7,668` pure-Gemma `< 4,000`-token patch-verification rows across `1,456` repositories** (`0` repository overlap with `Practice 270`, `external124`, or `fresh300`), lifting AUROC from `0.5486` to **`0.7782`** on `200` unseen repositories (`1,533` patches) and from `0.7017` to **`0.8816`** on `external124` (`744` runs; `26.00 / 124` Best-of-3 on `wcmax-a6`).
 
 ---
@@ -138,5 +138,5 @@ VLLM_ENFORCE_STRICT_TOOL_CALLING=0 vllm serve google/gemma-4-26B-A4B-it \
 ## 5. Limitations & Scope
 
 - **Single-repository offline Python scope:** Post-trained and evaluated on single-repository Python issues with offline `pytest` verification suites under a 20-tool-call, 5-minute session budget (`max_model_len = 32768`). Multi-language builds (Rust/C++ extensions requiring network toolchains), external network services, and `>32k`-token single-turn contexts are out of scope.
-- **Mechanism of improvement ("acts more often"):** Both Stage-1 surgical edit SFT and Stage-2 short-rollout `OfflineGRPO` primarily reduce episodes where `Gemma 4 26B-A4B` locates the target source file by call 12 yet exhausts its 20-call budget reading without editing. Conditional patch precision once an edit is made remains ~`90–91%` on late fork states and ~`26–60%` on full episodes; reducing logical wrong-fix patches on unfamiliar domain APIs remains an open problem.
+- **Mechanism of improvement ("acts more often"):** Both Stage-1 surgical edit SFT and Stage-2 short-rollout `OfflineGRPO` primarily reduce episodes where `Gemma 4 26B-A4B` locates the target source file by call 12 yet exhausts its 20-call budget reading without editing. Conditional patch precision once an edit is made remains around `90% to 91%` on late fork states and `26% to 60%` on full episodes; reducing logical wrong-fix patches on unfamiliar domain APIs remains an open problem.
 - **License:** Released under `Apache-2.0`, matching the base model `google/gemma-4-26B-A4B-it` and open-weight training provenance (`0` proprietary/closed-model outputs).

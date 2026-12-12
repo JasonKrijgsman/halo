@@ -766,7 +766,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--force-standalone",
         action="store_true",
-        help="Force the zero-dependency pure-Python + Docker standalone runner even when local swegemma is present.",
+        help="Force the zero-dependency pure-Python standalone runner even when local swegemma is present.",
+    )
+    p.add_argument(
+        "--sandbox",
+        default="auto",
+        choices=["auto", "bwrap", "docker", "local-venv"],
+        help="Sandbox isolation backend for standalone execution (default: auto -> bwrap primary).",
     )
     return p.parse_args(argv)
 
@@ -843,6 +849,7 @@ def main(argv: list[str] | None = None) -> int:
         t_start = time.monotonic()
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
             if use_standalone:
+                extra_sbx_kw = {"sandbox_mode": args.sandbox} if args.sandbox != "auto" else {}
                 futs = [
                     pool.submit(
                         run_single_task_standalone,
@@ -855,6 +862,7 @@ def main(argv: list[str] | None = None) -> int:
                         served_model=served_name,
                         seed=args.seed,
                         real_minutes=args.real_minutes,
+                        **extra_sbx_kw,
                     )
                     for tid, ln in todo
                 ]

@@ -1,0 +1,13 @@
+{
+  "finished_utc": "2026-12-12T18:17:34Z",
+  "bundle_dir": "/root/halo_v8_staging/fresh300_dual_bundle",
+  "tasks_file": "tasks.jsonl",
+  "sandbox_backend": "bwrap",
+  "python_version": "3.12.3",
+  "total_tasks": 300,
+  "gold_passed": 300,
+  "empty_rejected": 300,
+  "full_parity_tasks": 300,
+  "elapsed_seconds": 3313.5,
+  "failures": []
+}

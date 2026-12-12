@@ -1,0 +1,101 @@
+{
+  "sft_rows_audited": 746,
+  "sft_unique_task_ids": 596,
+  "sft_unique_repo_stems": 492,
+  "num_minhash_permutations": 128,
+  "shingle_width": 5,
+  "jaccard_threshold": 0.5,
+  "overall_zero_leakage": true,
+  "benchmarks": {
+    "fresh300": {
+      "eval_tasks": 300,
+      "clean": true,
+      "exact_task_id_overlap": 0,
+      "exact_repo_full_overlap": 0,
+      "exact_repo_stem_overlap": 0,
+      "exact_base_commit_overlap": 0,
+      "exact_problem_sha256_overlap": 0,
+      "exact_code_sha256_overlap": 0,
+      "near_duplicate_problem_5gram_count": 0,
+      "near_duplicate_code_5token_count": 0,
+      "max_problem_5gram_jaccard": 0.1111,
+      "max_problem_pair": {
+        "eval_task": "tock-py_9",
+        "sft_task": "marshmallow-recipe_123",
+        "jaccard": 0.1111
+      },
+      "max_code_5token_jaccard": 0.0661,
+      "max_code_pair": {
+        "eval_task": "netaddr_225",
+        "sft_task": "packageurl-python_29",
+        "jaccard": 0.0661
+      },
+      "details": {
+        "exact_tid_hits": [],
+        "exact_repo_stem_hits": [],
+        "near_dup_prob_hits": [],
+        "near_dup_code_hits": []
+      }
+    },
+    "external124": {
+      "eval_tasks": 124,
+      "clean": true,
+      "exact_task_id_overlap": 0,
+      "exact_repo_full_overlap": 0,
+      "exact_repo_stem_overlap": 0,
+      "exact_base_commit_overlap": 0,
+      "exact_problem_sha256_overlap": 0,
+      "exact_code_sha256_overlap": 0,
+      "near_duplicate_problem_5gram_count": 0,
+      "near_duplicate_code_5token_count": 0,
+      "max_problem_5gram_jaccard": 0.0166,
+      "max_problem_pair": {
+        "eval_task": "litestar_4605",
+        "sft_task": "runpod-python_379",
+        "jaccard": 0.0166
+      },
+      "max_code_5token_jaccard": 0.0422,
+      "max_code_pair": {
+        "eval_task": "tomlkit_536",
+        "sft_task": "unified-planning_579",
+        "jaccard": 0.0422
+      },
+      "details": {
+        "exact_tid_hits": [],
+        "exact_repo_stem_hits": [],
+        "near_dup_prob_hits": [],
+        "near_dup_code_hits": []
+      }
+    },
+    "practice270": {
+      "eval_tasks": 270,
+      "clean": true,
+      "exact_task_id_overlap": 0,
+      "exact_repo_full_overlap": 0,
+      "exact_repo_stem_overlap": 0,
+      "exact_base_commit_overlap": 0,
+      "exact_problem_sha256_overlap": 0,
+      "exact_code_sha256_overlap": 0,
+      "near_duplicate_problem_5gram_count": 0,
+      "near_duplicate_code_5token_count": 0,
+      "max_problem_5gram_jaccard": 0.0657,
+      "max_problem_pair": {
+        "eval_task": "neuroconv_1042",
+        "sft_task": "sqlfluff_4753",
+        "jaccard": 0.0657
+      },
+      "max_code_5token_jaccard": 0.05,
+      "max_code_pair": {
+        "eval_task": "pynmea2_124",
+        "sft_task": "packageurl-python_29",
+        "jaccard": 0.05
+      },
+      "details": {
+        "exact_tid_hits": [],
+        "exact_repo_stem_hits": [],
+        "near_dup_prob_hits": [],
+        "near_dup_code_hits": []
+      }
+    }
+  }
+}

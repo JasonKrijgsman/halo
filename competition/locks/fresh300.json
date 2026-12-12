@@ -1,0 +1,23 @@
+{
+  "benchmark": "fresh300_seed20261210",
+  "tasks_count": 300,
+  "unique_repositories_count": 300,
+  "tasks_file": "tasks.jsonl",
+  "sha256_fresh300_list": "c5478b0b77d686b3c0bd2b9a7b4894a6bbdc6c54a8e55522ff7a057853a5210d",
+  "eval_hf_repo": "JasonKrijgsman/halo-gemma4-fresh300-eval",
+  "base_model": "google/gemma-4-26B-A4B-it",
+  "base_model_revision": "4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+  "trained_checkpoint": "JasonKrijgsman/gemma-4-26b-a4b-halo-swe",
+  "default_seed": 20261030,
+  "seeds_3run": [20261030, 20261031, 20261101],
+  "sampling": {
+    "temperature": 0.2,
+    "top_p": 0.95,
+    "enable_thinking": true,
+    "thinking_token_budget": 1024,
+    "max_model_len": 32768,
+    "max_tool_calls": 20,
+    "session_timeout_seconds": 300
+  },
+  "sandbox_default": "auto"
+}

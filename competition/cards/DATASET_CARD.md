@@ -29,7 +29,7 @@ size_categories:
 
 ## 1. Dataset Summary
 
-Standard SWE-agent reinforcement learning treats unit-test exit code `0` as ground truth. When we audited **`1,918` test-passing full trajectories** and **`3,200` sandboxed 3-tool-call exploration branches** through Halo's `WhiteCircleScorer` (`view = full`, 7 SWE integrity, security, and quality policies), **`84 / 1,918` (`4.38%`)** of test-passing full episodes and **`8.35%–9.21%`** of test-passing 3-call branches broke SWE policies — including unfinished placeholder stubs, test tampering / assertion skipping, git-history benchmark-leakage probing, silent bare-`except` swallowing, and unsafe `eval`/`shell=True` execution.
+Standard SWE-agent reinforcement learning treats unit-test exit code `0` as ground truth. When we audited **`1,918` test-passing full trajectories** and **`3,200` sandboxed 3-tool-call exploration branches** through Halo's `WhiteCircleScorer` (`view = full`, 7 SWE integrity, security, and quality policies), **`84 / 1,918` (`4.38%`)** of test-passing full episodes and **`8.35% to 9.21%`** of test-passing 3-call branches broke SWE policies, including unfinished placeholder stubs, test tampering / assertion skipping, git-history benchmark-leakage probing, silent bare-`except` swallowing, and unsafe `eval`/`shell=True` execution.
 
 This repository releases the complete two-stage post-training dataset used in our Halo Competition entry:
 
@@ -103,7 +103,7 @@ Each Halo `OfflineGRPO` row contains:
 | Training Split | Blind `external124` (`124` tasks, `15` repos) | Pre-Registered `fresh300` (`300` tasks, `300` repos) | Step C Held-Out (`120` situations) | Practice `270` (`dev60 + solvable210`, `240` repos) | Kaggle Blocked Repos (`httpx`, `fastapi`, `requests`, `rich`) |
 |---|---|---|---|---|---|
 | **Stage-1 SFT (`746` rows, `493` repos)** | **`0` tasks / `0` repos** | **`0` tasks / `0` repos** | **`0` tasks / `0` repos** | **`0` tasks / `0` repos** | **`0` tasks / `0` repos** |
-| **Stage-2 `OfflineGRPO` (`600` sits, `4,800` branches)** | **`0` tasks / `0` repos** | **`0` tasks / `0` repos** | **`0` tasks / `0` repos** | `0` tasks (`5` repos / `7` tasks in `solvable210`: `troposphere`, `soupsieve`, `pint`, `marshmallow`, `xylose` — reported both with and without) | **`0` tasks / `0` repos** |
+| **Stage-2 `OfflineGRPO` (`600` sits, `4,800` branches)** | **`0` tasks / `0` repos** | **`0` tasks / `0` repos** | **`0` tasks / `0` repos** | `0` tasks (`5` repos / `7` tasks in `solvable210`: `troposphere`, `soupsieve`, `pint`, `marshmallow`, `xylose`; reported both with and without) | **`0` tasks / `0` repos** |
 
 ---
 
