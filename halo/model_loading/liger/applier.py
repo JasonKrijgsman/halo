@@ -70,6 +70,10 @@ class LigerApplier:
         """Whether a call passes ``flag`` on to upstream's applier, leaving that role to upstream."""
         return self.upstream is not None and flag in self.defaults and flag not in self.withheld
 
+    def patches_wrapper_head(self, wrapper_model_type: str | None) -> bool:
+        """Whether this spec also patches ``wrapper_model_type``'s own multimodal composite head with FLCE."""
+        return any(w_type == wrapper_model_type for w_type, _, _ in self.spec.wrapper_causal_lm)
+
     def _declared_parameters(self):
         """One parameter per role that will run. Under delegation the names and defaults are upstream's, bar the
         toolkit's loss convention (CE on, FLCE off, the reverse of Liger's, because CE keeps the logits metrics

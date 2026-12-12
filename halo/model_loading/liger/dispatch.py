@@ -341,14 +341,18 @@ def _run_resolved_applier(
     """Apply the resolved applier; returns the applied config, or ``None`` when none ran. A family no applier covers
     warns, as ``use_liger_kernel`` defaults on, and raises when a specific kernel was requested."""
     resolved_type, apply_fn = _resolve_applier(model_type, fallback_model_type)
-    # Resolved through a multimodal wrapper's text tower: the fused loss patches the tower's `*ForCausalLM`, which that
-    # model never instantiates, so it would report as applied while the logits plane materializes.
-    wrapper_head = apply_fn is not None and resolved_type != model_type
-    if wrapper_head:
+    # Resolved through a multimodal wrapper's text tower: unless the tower's spec also patches the wrapper's own head,
+    # the fused loss patches only the tower's `*ForCausalLM`, so it would report as applied while logits materialize.
+    outer_model_type = model_type
+    wrapper_fallback = apply_fn is not None and resolved_type != outer_model_type
+    wrapper_head = wrapper_fallback and not (
+        isinstance(apply_fn, LigerApplier) and apply_fn.patches_wrapper_head(outer_model_type)
+    )
+    if wrapper_fallback:
         suffix = " (toolkit applier)" if resolved_type in _TOOLKIT_LIGER_APPLIERS else ""
         if is_global_main_process():
             logger.info(
-                f"Liger Kernel not available for model_type={model_type}; "
+                f"Liger Kernel not available for model_type={outer_model_type}; "
                 f"falling back to text sub-config model_type={resolved_type}{suffix}"
             )
         model_type = resolved_type

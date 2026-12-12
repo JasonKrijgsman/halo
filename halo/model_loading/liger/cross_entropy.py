@@ -217,7 +217,7 @@ def build_lce_forward(router_aux_loss_in_head: bool = False, fp32_logits: bool =
                 )
 
         # Liger's own output class: TRL reads token_accuracy off it whenever use_liger_kernel is on.
-        return LigerMoeCausalLMOutputWithPast(
+        out = LigerMoeCausalLMOutputWithPast(
             loss=loss,
             aux_loss=None,
             token_accuracy=token_accuracy,
@@ -227,6 +227,9 @@ def build_lce_forward(router_aux_loss_in_head: bool = False, fp32_logits: bool =
             attentions=outputs.attentions,
             router_logits=getattr(outputs, "router_logits", None),
         )
+        if getattr(outputs, "image_outputs", None) is not None:
+            out["image_outputs"] = outputs.image_outputs
+        return out
 
     return lce_forward
 

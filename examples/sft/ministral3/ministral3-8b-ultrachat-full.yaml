@@ -8,7 +8,7 @@
 
 # --- Model ---
 model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
-use_liger_kernel: false               # Liger has no applier for this class; on, the run only warns
+use_liger_kernel: true                # Fuses Ministral3RMSNorm, Ministral3MLP and Mistral3ForConditionalGeneration FLCE
 
 # --- Dataset ---
 dataset:

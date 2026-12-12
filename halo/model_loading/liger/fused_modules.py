@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import importlib
 from collections.abc import Callable
 from types import MethodType, ModuleType
 
@@ -213,11 +214,17 @@ def apply_fused_modules(module: ModuleType, spec: LigerFamilySpec, flags: dict) 
         module.apply_rotary_pos_emb = liger_rotary_pos_emb
         patched.append("RoPE")
 
-    if flags.get("fused_linear_cross_entropy") and spec.causal_lm:
+    if flags.get("fused_linear_cross_entropy") and (spec.causal_lm or spec.wrapper_causal_lm):
         lce_forward = build_lce_forward(spec.router_aux_loss_in_head, spec.fp32_logits)
+        patched_heads: list[str] = []
         for name in spec.causal_lm:
             patch_layer_forward(_named_class(module, name, spec), lce_forward)
-        patched.append(f"FusedLinearCrossEntropy({', '.join(spec.causal_lm)})")
+            patched_heads.append(name)
+        for _w_type, wrapper_mod_name, wrapper_cls_name in spec.wrapper_causal_lm:
+            wrapper_mod = importlib.import_module(wrapper_mod_name)
+            patch_layer_forward(_named_class(wrapper_mod, wrapper_cls_name, spec), lce_forward)
+            patched_heads.append(wrapper_cls_name)
+        patched.append(f"FusedLinearCrossEntropy({', '.join(patched_heads)})")
 
     return patched
 
@@ -258,7 +265,8 @@ def apply_fused_modules_to_model(model, spec: LigerFamilySpec, flags: dict) -> N
             if fused_mul is not None:
                 setattr(module, _GLU_MUL_ATTR, fused_mul)
                 _bind_forward(module, _fused_glu_forward)
-    if flags.get("fused_linear_cross_entropy") and type(model).__name__ in spec.causal_lm:
+    head_classes = (*spec.causal_lm, *(cls_name for _, _, cls_name in spec.wrapper_causal_lm))
+    if flags.get("fused_linear_cross_entropy") and type(model).__name__ in head_classes:
         # A bound method, not `_bind_forward`: the closure cannot be pickled by reference anyway, and
         # `_liger_fused_head_installed` detects the head by the function's module, which a partial hides.
         model.forward = MethodType(build_lce_forward(spec.router_aux_loss_in_head, spec.fp32_logits), model)
