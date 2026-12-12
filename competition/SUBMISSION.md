@@ -1,45 +1,51 @@
 # Submission
 
-<!-- One page at most. This file says in words what submission.yaml says in fields, so keep the two in step:
-update this file in the same commit as the manifest, and state no number here that the manifest does not hold. -->
-
 ## Track
 
-- Track: <!-- for example opt-gemma or ft-gpt-oss -->
-- Model: <!-- its Hub ID, for example openai/gpt-oss-20b: the same value as extra.model in submission.yaml -->
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
-- Team lead: <!-- @github-handle -->
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Track: `ft-mistral`
+- Model: `mistralai/Ministral-3-8B-Instruct-2512-BF16`
+- Best-use tracks: `firecrawl`, `nebius`
+- Team lead: `@JasonKrijgsman`
+- Branch of the public fork that holds the final code: `ft-ministral-docproof`
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+Technical documentation assistants must cite verbatim proof spans for supported claims and abstain when evidence is missing.
+Base `mistralai/Ministral-3-8B-Instruct-2512-BF16` reaches `72.17%` joint grounded accuracy on unseen libraries and hallucinates spans on `5.80%` of abstentions.
+
+We extracted 203 official documentation pages across 16 Python libraries into clean Markdown with Firecrawl.
+A 200-URL ablation showed Firecrawl preserves `1.243x` more code-identifier spans and `38.0x` more inline-code delimiters than raw HTML.
+We then synthesized grounded QA and adversarial abstention pairs through Nebius Token Factory using `Qwen/Qwen3-30B-A3B-Instruct-2507` and `openai/gpt-oss-120b`.
+We trained a language-tower rank-16 LoRA with zero vision or projector keys using unmodified Halo `scripts/training/sft.py`.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+We evaluated base, DocProof LoRA, and a template-control LoRA across 3 seeds: `20261212`, `20261213`, and `20261214`.
+All 218 evaluation items come from 4 unseen libraries: `pandas`, `aiohttp`, `rich`, and `alembic`.
+
+- Unseen-library joint grounded accuracy rose from `72.17%` on base to `83.34%` across 3 seeds (`p<0.0001`).
+- Per-seed accuracies rose from `72.94%`, `72.48%`, and `71.10%` to `83.03%`, `83.49%`, and `83.49%`.
+- Non-abstain verbatim proof-span accuracy rose from `86.58%` to `91.50%` and status Macro-F1 rose from `98.26%` to `98.94%`.
+- Abstention hallucination errors dropped 50% from `5.80%` to `2.90%`.
+- Causal Nebius synthesis beat deterministic template control on the identical Firecrawl corpus: `83.34%` vs `63.15%` (`p<0.0001`).
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+python competition/projects/docproof/evaluate.py --protocol competition/locks/docproof.json --side both --output-dir /tmp/halo-docproof-eval
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+This command runs keyless (`token=False`) inside `halo:blackwell-1.3.0` on one `B200` GPU in 10 minutes.
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+Nothing outside Halo 1.3.0, `mistralai/Ministral-3-8B-Instruct-2512-BF16`, Firecrawl Markdown extraction, Nebius Token Factory models, and public Python documentation.
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+Evaluation covers single-passage English technical documentation up to 4,096 tokens.
+Multi-document retrieval across whole repositories is outside scope.
 
 ## Acknowledgment
 
-<!-- Filled once per participant, after reading the Competition Terms and the README of this branch. -->
-
-- Rules read and accepted by: <!-- @github-handle, YYYY-MM-DD -->
+- Rules read and accepted by: `@JasonKrijgsman`, 2026-12-06

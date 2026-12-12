@@ -1,0 +1,100 @@
+{
+  "protocol": "halo_ministral3_8b_docproof_v1",
+  "base_model": "mistralai/Ministral-3-8B-Instruct-2512-BF16",
+  "trained_checkpoint": "/mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-68",
+  "seeds": [
+    20261212,
+    20261213,
+    20261214
+  ],
+  "sides": {
+    "base": {
+      "count": 218,
+      "libraries": [
+        "aiohttp",
+        "alembic",
+        "pandas",
+        "rich"
+      ],
+      "joint_grounded_accuracy_seeds_pct": [
+        72.94,
+        72.48,
+        71.1
+      ],
+      "joint_grounded_accuracy_mean_pct": 72.17,
+      "status_macro_f1_seeds_pct": [
+        98.22,
+        98.33,
+        98.22
+      ],
+      "status_macro_f1_mean_pct": 98.26,
+      "non_abstain_span_accuracy_mean_pct": 86.58,
+      "abstain_hallucination_rate_mean_pct": 5.8,
+      "trivial_always_abstain_baseline_pct": 31.65,
+      "general_regression_128_accuracy_pct": 17.97
+    },
+    "trained": {
+      "count": 218,
+      "libraries": [
+        "aiohttp",
+        "alembic",
+        "pandas",
+        "rich"
+      ],
+      "joint_grounded_accuracy_seeds_pct": [
+        83.03,
+        83.49,
+        83.49
+      ],
+      "joint_grounded_accuracy_mean_pct": 83.34,
+      "status_macro_f1_seeds_pct": [
+        98.94,
+        98.94,
+        98.94
+      ],
+      "status_macro_f1_mean_pct": 98.94,
+      "non_abstain_span_accuracy_mean_pct": 91.5,
+      "abstain_hallucination_rate_mean_pct": 2.9,
+      "trivial_always_abstain_baseline_pct": 31.65,
+      "general_regression_128_accuracy_pct": 16.41
+    },
+    "template_control_ablation": {
+      "count": 218,
+      "libraries": [
+        "aiohttp",
+        "alembic",
+        "pandas",
+        "rich"
+      ],
+      "joint_grounded_accuracy_seeds_pct": [
+        61.47,
+        64.68,
+        63.3
+      ],
+      "joint_grounded_accuracy_mean_pct": 63.15,
+      "status_macro_f1_seeds_pct": [
+        98.24,
+        98.24,
+        98.24
+      ],
+      "status_macro_f1_mean_pct": 98.24,
+      "non_abstain_span_accuracy_mean_pct": 84.56,
+      "abstain_hallucination_rate_mean_pct": 2.9,
+      "trivial_always_abstain_baseline_pct": 31.65,
+      "general_regression_128_accuracy_pct": 16.41
+    }
+  },
+  "paired_bootstrap_trained_vs_base": {
+    "mean_diff_pp": 11.09,
+    "ci95_low_pp": 6.41,
+    "ci95_high_pp": 16.14,
+    "p_two_sided": 0.0
+  },
+  "causal_nebius_ablation_vs_template_control": {
+    "mean_diff_pp": 20.21,
+    "ci95_low_pp": 14.58,
+    "ci95_high_pp": 26.45,
+    "p_two_sided": 0.0
+  },
+  "elapsed_seconds": 620.99
+}

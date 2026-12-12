@@ -1,0 +1,78 @@
+{
+  "elapsed_seconds": 1662.2,
+  "tavily_credits_used": 36,
+  "firecrawl_ablation": {
+    "matched_urls_evaluated": 200,
+    "firecrawl_credits_used": 200,
+    "firecrawl_mean_code_identifier_spans_per_page": 13.635,
+    "raw_html_mean_code_identifier_spans_per_page": 10.97,
+    "code_span_yield_multiplier": 1.243,
+    "firecrawl_mean_inline_code_delimiters": 520.18,
+    "raw_html_mean_inline_code_delimiters": 13.68
+  },
+  "nebius_stats": {
+    "generator_model": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+    "validator_model": "openai/gpt-oss-120b",
+    "nebius_api_calls": 1428,
+    "prompt_tokens": 2401184,
+    "completion_tokens": 237319,
+    "estimated_nebius_usd": 1.0659
+  },
+  "splits": {
+    "train": {
+      "count": 546,
+      "libraries": [
+        "click",
+        "fastapi",
+        "httpx",
+        "polars",
+        "pydantic",
+        "pytest",
+        "ruff",
+        "sqlalchemy",
+        "typer",
+        "uv"
+      ],
+      "status_counts": {
+        "insufficient_evidence": 172,
+        "supported": 371,
+        "deprecated_or_incompatible": 3
+      }
+    },
+    "dev": {
+      "count": 108,
+      "libraries": [
+        "celery",
+        "marshmallow"
+      ],
+      "status_counts": {
+        "supported": 70,
+        "insufficient_evidence": 34,
+        "deprecated_or_incompatible": 4
+      }
+    },
+    "test_unseen_libs": {
+      "count": 218,
+      "libraries": [
+        "aiohttp",
+        "alembic",
+        "pandas",
+        "rich"
+      ],
+      "status_counts": {
+        "supported": 148,
+        "insufficient_evidence": 69,
+        "deprecated_or_incompatible": 1
+      }
+    },
+    "train_template_control": {
+      "count": 546,
+      "status_counts": {
+        "insufficient_evidence": 175,
+        "supported": 336,
+        "deprecated_or_incompatible": 35
+      }
+    }
+  },
+  "zero_library_overlap_verified": true
+}

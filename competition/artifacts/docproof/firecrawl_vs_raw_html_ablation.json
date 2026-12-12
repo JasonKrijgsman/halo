@@ -1,0 +1,261 @@
+{
+  "matched_urls_evaluated": 200,
+  "firecrawl_credits_used": 200,
+  "firecrawl_mean_code_identifier_spans_per_page": 13.635,
+  "raw_html_mean_code_identifier_spans_per_page": 10.97,
+  "code_span_yield_multiplier": 1.243,
+  "firecrawl_mean_inline_code_delimiters": 520.18,
+  "raw_html_mean_inline_code_delimiters": 13.68,
+  "sample_pairs": [
+    {
+      "url": "https://docs.pydantic.dev/latest/migration/",
+      "library": "pydantic",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 16,
+      "raw_html_code_spans": 7,
+      "firecrawl_backtick_tokens": 196,
+      "raw_html_backtick_tokens": 4
+    },
+    {
+      "url": "https://fastapi.tiangolo.com/advanced/events/",
+      "library": "fastapi",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 0,
+      "firecrawl_code_spans": 17,
+      "raw_html_code_spans": 0,
+      "firecrawl_backtick_tokens": 112,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://docs.sqlalchemy.org/en/20/changelog/migration_20.html",
+      "library": "sqlalchemy",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 12,
+      "raw_html_code_spans": 13,
+      "firecrawl_backtick_tokens": 1310,
+      "raw_html_backtick_tokens": 4
+    },
+    {
+      "url": "https://docs.pytest.org/en/stable/deprecations.html",
+      "library": "pytest",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 18,
+      "raw_html_code_spans": 14,
+      "firecrawl_backtick_tokens": 1158,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://www.python-httpx.org/compatibility/",
+      "library": "httpx",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 18,
+      "raw_html_code_spans": 15,
+      "firecrawl_backtick_tokens": 294,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://click.palletsprojects.com/en/stable/options/",
+      "library": "click",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 17,
+      "raw_html_code_spans": 15,
+      "firecrawl_backtick_tokens": 920,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://docs.astral.sh/uv/concepts/projects/dependencies/",
+      "library": "uv",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 17,
+      "raw_html_code_spans": 15,
+      "firecrawl_backtick_tokens": 202,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://docs.pola.rs/releases/upgrade/1/",
+      "library": "polars",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 18,
+      "raw_html_code_spans": 16,
+      "firecrawl_backtick_tokens": 650,
+      "raw_html_backtick_tokens": 18
+    },
+    {
+      "url": "https://docs.astral.sh/ruff/configuration/",
+      "library": "ruff",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 17,
+      "raw_html_code_spans": 15,
+      "firecrawl_backtick_tokens": 658,
+      "raw_html_backtick_tokens": 154
+    },
+    {
+      "url": "https://typer.tiangolo.com/tutorial/arguments/optional/",
+      "library": "typer",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 16,
+      "raw_html_code_spans": 16,
+      "firecrawl_backtick_tokens": 258,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://marshmallow.readthedocs.io/en/stable/upgrading.html",
+      "library": "marshmallow",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 18,
+      "raw_html_code_spans": 16,
+      "firecrawl_backtick_tokens": 1252,
+      "raw_html_backtick_tokens": 2
+    },
+    {
+      "url": "https://docs.celeryq.dev/en/stable/userguide/configuration.html",
+      "library": "celery",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 18,
+      "raw_html_code_spans": 9,
+      "firecrawl_backtick_tokens": 2488,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://docs.aiohttp.org/en/stable/client_quickstart.html",
+      "library": "aiohttp",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 15,
+      "raw_html_code_spans": 18,
+      "firecrawl_backtick_tokens": 396,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://rich.readthedocs.io/en/stable/console.html",
+      "library": "rich",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 18,
+      "raw_html_code_spans": 16,
+      "firecrawl_backtick_tokens": 438,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://docs.pydantic.dev/latest/concepts/config/",
+      "library": "pydantic",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 14,
+      "firecrawl_code_spans": 15,
+      "raw_html_code_spans": 12,
+      "firecrawl_backtick_tokens": 94,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://pandas.pydata.org/docs/user_guide/copy_on_write.html",
+      "library": "pandas",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 0,
+      "firecrawl_code_spans": 17,
+      "raw_html_code_spans": 0,
+      "firecrawl_backtick_tokens": 552,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://alembic.sqlalchemy.org/en/latest/autogenerate.html",
+      "library": "alembic",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 15,
+      "raw_html_code_spans": 12,
+      "firecrawl_backtick_tokens": 632,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://fastapi.tiangolo.com/tutorial/dependencies/",
+      "library": "fastapi",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 13,
+      "raw_html_code_spans": 12,
+      "firecrawl_backtick_tokens": 150,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://docs.sqlalchemy.org/en/20/orm/mapping_styles.html",
+      "library": "sqlalchemy",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 11,
+      "raw_html_code_spans": 16,
+      "firecrawl_backtick_tokens": 456,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://docs.pytest.org/en/stable/how-to/fixtures.html",
+      "library": "pytest",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 16,
+      "raw_html_code_spans": 14,
+      "firecrawl_backtick_tokens": 628,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://www.python-httpx.org/advanced/clients/",
+      "library": "httpx",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 17,
+      "raw_html_code_spans": 16,
+      "firecrawl_backtick_tokens": 182,
+      "raw_html_backtick_tokens": 2
+    },
+    {
+      "url": "https://click.palletsprojects.com/en/stable/arguments/",
+      "library": "click",
+      "firecrawl_spans": 14,
+      "raw_html_spans": 11,
+      "firecrawl_code_spans": 13,
+      "raw_html_code_spans": 6,
+      "firecrawl_backtick_tokens": 114,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://docs.astral.sh/uv/concepts/projects/config/",
+      "library": "uv",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 17,
+      "raw_html_code_spans": 13,
+      "firecrawl_backtick_tokens": 163,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://docs.pola.rs/releases/upgrade/0.20/",
+      "library": "polars",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 18,
+      "raw_html_code_spans": 13,
+      "firecrawl_backtick_tokens": 314,
+      "raw_html_backtick_tokens": 0
+    },
+    {
+      "url": "https://docs.astral.sh/ruff/linter/",
+      "library": "ruff",
+      "firecrawl_spans": 18,
+      "raw_html_spans": 18,
+      "firecrawl_code_spans": 15,
+      "raw_html_code_spans": 8,
+      "firecrawl_backtick_tokens": 708,
+      "raw_html_backtick_tokens": 4
+    }
+  ]
+}

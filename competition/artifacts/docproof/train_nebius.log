@@ -1,0 +1,430 @@
+model.model.model.vision_tower.transformer.layers.X.feed_forward.down_proj.weight - trainable: 0 / 100,663,296 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.vision_tower.transformer.layers.X.attention.k_proj.weight - trainable: 0 / 25,165,824 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.vision_tower.transformer.layers.X.attention.v_proj.weight - trainable: 0 / 25,165,824 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.vision_tower.transformer.layers.X.attention.q_proj.weight - trainable: 0 / 25,165,824 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.vision_tower.transformer.layers.X.attention.o_proj.weight - trainable: 0 / 25,165,824 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.vision_tower.transformer.layers.X.ffn_norm.weight - trainable: 0 / 24,576 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.multi_modal_projector.norm.weight - trainable: 0 / 1,024 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.multi_modal_projector.patch_merger.merging_layer.weight - trainable: 0 / 4,194,304 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.multi_modal_projector.linear_1.weight - trainable: 0 / 4,194,304 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.multi_modal_projector.linear_2.weight - trainable: 0 / 16,777,216 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.language_model.embed_tokens.weight - trainable: 0 / 536,870,912 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.language_model.layers.X.self_attn.q_proj.base_layer.weight - trainable: 0 / 570,425,344 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.language_model.layers.X.self_attn.k_proj.base_layer.weight - trainable: 0 / 142,606,336 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.language_model.layers.X.self_attn.v_proj.base_layer.weight - trainable: 0 / 142,606,336 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.language_model.layers.X.self_attn.o_proj.base_layer.weight - trainable: 0 / 570,425,344 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.language_model.layers.X.mlp.gate_proj.base_layer.weight - trainable: 0 / 1,996,488,704 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.language_model.layers.X.mlp.up_proj.base_layer.weight - trainable: 0 / 1,996,488,704 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.language_model.layers.X.mlp.down_proj.base_layer.weight - trainable: 0 / 1,996,488,704 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.language_model.layers.X.input_layernorm.weight - trainable: 0 / 139,264 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.language_model.layers.X.post_attention_layernorm.weight - trainable: 0 / 139,264 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.model.language_model.norm.weight - trainable: 0 / 4,096 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   base_model.model.lm_head.weight - trainable: 0 / 536,870,912 (0.00%)
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats - 
+===== Model parameter dtypes =====
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats - Parameter dtypes breakdown:
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats -   torch.bfloat16  - total: 8,962,590,720 params, trainable: 44,564,480 (0.50%), memory: 16.69 GB
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats - Total parameter memory: 16.69 GB
+12/12/2026 18:31:33 - INFO - halo.callbacks.parameter_stats - ========================================
+
+
+  0%|          | 0/68 [00:00<?, ?it/s]
+  1%|▏         | 1/68 [00:15<16:54, 15.15s/it]
+                                              
+{'loss': '0.7844', 'grad_norm': '7.531', 'learning_rate': '0', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 425, 'num_attended_tokens_seen': '3.911e+04', 'entropy': '0.1139', 'mean_token_accuracy': '0.9153', 'epoch': '0.02985'}
+
+  1%|▏         | 1/68 [00:15<16:54, 15.15s/it]
+  3%|▎         | 2/68 [00:18<09:20,  8.49s/it]
+  4%|▍         | 3/68 [00:22<06:52,  6.35s/it]
+  6%|▌         | 4/68 [00:26<05:39,  5.30s/it]
+  7%|▋         | 5/68 [00:30<05:12,  4.96s/it]
+                                              
+{'loss': '0.5988', 'grad_norm': '1.828', 'learning_rate': '6e-05', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 2170, 'num_attended_tokens_seen': '2.03e+05', 'entropy': '0.2213', 'mean_token_accuracy': '0.9249', 'epoch': '0.1493'}
+
+  7%|▋         | 5/68 [00:30<05:12,  4.96s/it]
+  9%|▉         | 6/68 [00:34<04:46,  4.63s/it]
+ 10%|█         | 7/68 [00:38<04:19,  4.26s/it]
+ 12%|█▏        | 8/68 [00:42<04:10,  4.17s/it]
+ 13%|█▎        | 9/68 [00:46<04:12,  4.27s/it]/usr/local/lib/python3.12/dist-packages/nvidia_cutlass_dsl/dsl_packages/cutlass/base_dsl/dsl.py:2309: UserWarning: Argument aux_data (position 18) cannot be converted to a JitArgument for function 'cutlass___call___flash_attncuteflash_fwd_sm100FlashAttentionForwardSm100_object_at__Tensorgmemoi64i64i641_Tensorgmemoi64i64i641_Tensorgmemoi64i64i641_Tensorgmemoi64i64i641_Tensorgm'. Its type `<class 'flash_attn.cute.utils.AuxData'>` is not supported. If the value is known at compile time, annotate it: `aux_data: Constexpr`. Otherwise, implement the `JitArgument` or `DynamicExpression` protocol for type `<class 'flash_attn.cute.utils.AuxData'>`, or register a custom argument adapter.
+  exe_args, func_types, adapted_args = self.generate_mlir_function_types(
+/usr/local/lib/python3.12/dist-packages/nvidia_cutlass_dsl/dsl_packages/cutlass/base_dsl/dsl.py:2309: UserWarning: Argument aux_data (position 21) cannot be converted to a JitArgument for function 'cutlass___call___flash_attncuteflash_bwd_sm100FlashAttentionBackwardSm100_object_at__Tensorgmemoi64i64i641_Tensorgmemoi64i64i641_Tensorgmemoi64i64i641_Tensorgmemoi64i64i641_Tensorg'. Its type `<class 'flash_attn.cute.utils.AuxData'>` is not supported. If the value is known at compile time, annotate it: `aux_data: Constexpr`. Otherwise, implement the `JitArgument` or `DynamicExpression` protocol for type `<class 'flash_attn.cute.utils.AuxData'>`, or register a custom argument adapter.
+  exe_args, func_types, adapted_args = self.generate_mlir_function_types(
+
+ 15%|█▍        | 10/68 [00:55<05:35,  5.79s/it]
+                                               
+{'loss': '0.2957', 'grad_norm': '0.7812', 'learning_rate': '0.000135', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 4380, 'num_attended_tokens_seen': '4.032e+05', 'entropy': '0.3175', 'mean_token_accuracy': '0.9557', 'epoch': '0.2985'}
+
+ 15%|█▍        | 10/68 [00:55<05:35,  5.79s/it]
+ 16%|█▌        | 11/68 [00:59<04:51,  5.11s/it]
+ 18%|█▊        | 12/68 [01:03<04:31,  4.85s/it]
+ 19%|█▉        | 13/68 [01:07<04:04,  4.44s/it]
+ 21%|██        | 14/68 [01:11<03:48,  4.23s/it]
+ 22%|██▏       | 15/68 [01:14<03:33,  4.02s/it]
+                                               
+{'loss': '0.2882', 'grad_norm': '0.8359', 'learning_rate': '0.0001482', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 6518, 'num_attended_tokens_seen': '5.956e+05', 'entropy': '0.2917', 'mean_token_accuracy': '0.9537', 'epoch': '0.4478'}
+
+ 22%|██▏       | 15/68 [01:14<03:33,  4.02s/it]
+ 24%|██▎       | 16/68 [01:18<03:32,  4.09s/it]
+ 25%|██▌       | 17/68 [01:22<03:20,  3.94s/it]
+ 26%|██▋       | 18/68 [01:26<03:14,  3.89s/it]
+ 28%|██▊       | 19/68 [01:29<03:07,  3.83s/it]
+ 29%|██▉       | 20/68 [01:34<03:09,  3.95s/it]
+                                               
+{'loss': '0.2753', 'grad_norm': '2.375', 'learning_rate': '0.0001413', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 8678, 'num_attended_tokens_seen': '7.932e+05', 'entropy': '0.2881', 'mean_token_accuracy': '0.9542', 'epoch': '0.597'}
+
+ 29%|██▉       | 20/68 [01:34<03:09,  3.95s/it]
+ 31%|███       | 21/68 [01:37<03:00,  3.85s/it]
+ 32%|███▏      | 22/68 [01:41<02:50,  3.71s/it]
+ 34%|███▍      | 23/68 [01:44<02:47,  3.71s/it]
+ 35%|███▌      | 24/68 [01:49<02:51,  3.89s/it]
+ 37%|███▋      | 25/68 [01:53<02:48,  3.91s/it]
+                                               
+{'loss': '0.2648', 'grad_norm': '0.8281', 'learning_rate': '0.0001294', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 10871, 'num_attended_tokens_seen': '9.854e+05', 'entropy': '0.2788', 'mean_token_accuracy': '0.953', 'epoch': '0.7463'}
+
+ 37%|███▋      | 25/68 [01:53<02:48,  3.91s/it]
+ 38%|███▊      | 26/68 [01:56<02:42,  3.87s/it]
+ 40%|███▉      | 27/68 [02:00<02:37,  3.85s/it]
+ 41%|████      | 28/68 [02:04<02:31,  3.78s/it]
+ 43%|████▎     | 29/68 [02:08<02:36,  4.00s/it]
+ 44%|████▍     | 30/68 [02:12<02:26,  3.86s/it]
+                                               
+{'loss': '0.2672', 'grad_norm': '0.3926', 'learning_rate': '0.0001137', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 13027, 'num_attended_tokens_seen': '1.181e+06', 'entropy': '0.2889', 'mean_token_accuracy': '0.9578', 'epoch': '0.8955'}
+
+ 44%|████▍     | 30/68 [02:12<02:26,  3.86s/it]
+ 46%|████▌     | 31/68 [02:15<02:20,  3.79s/it]
+ 47%|████▋     | 32/68 [02:19<02:14,  3.74s/it]
+ 49%|████▊     | 33/68 [02:24<02:20,  4.02s/it]
+ 50%|█████     | 34/68 [02:26<01:54,  3.36s/it][INFO|trainer.py:1207] 2026-12-12 18:33:59,123 >> The following columns in the Evaluation set don't have a corresponding argument in `PeftModelForCausalLM.forward` and have been ignored: attention_mask. If attention_mask are not expected by `PeftModelForCausalLM.forward`,  you can safely ignore this message.
+[INFO|trainer.py:2957] 2026-12-12 18:33:59,145 >> 
+***** Running Evaluation *****
+[INFO|trainer.py:2959] 2026-12-12 18:33:59,145 >>   Num examples = 108
+[INFO|trainer.py:2962] 2026-12-12 18:33:59,145 >>   Batch size = 2
+
+
+  0%|          | 0/54 [00:00<?, ?it/s][A
+
+  4%|▎         | 2/54 [00:00<00:03, 13.25it/s][A
+
+  7%|▋         | 4/54 [00:00<00:05,  8.68it/s][A
+
+  9%|▉         | 5/54 [00:00<00:06,  7.77it/s][A
+
+ 11%|█         | 6/54 [00:00<00:06,  7.50it/s][A
+
+ 13%|█▎        | 7/54 [00:00<00:06,  7.27it/s][A
+
+ 15%|█▍        | 8/54 [00:01<00:06,  7.59it/s][A
+
+ 17%|█▋        | 9/54 [00:01<00:05,  7.75it/s][A
+
+ 19%|█▊        | 10/54 [00:01<00:05,  7.90it/s][A
+
+ 20%|██        | 11/54 [00:01<00:05,  8.18it/s][A
+
+ 22%|██▏       | 12/54 [00:01<00:05,  7.87it/s][A
+
+ 24%|██▍       | 13/54 [00:01<00:05,  7.62it/s][A
+
+ 26%|██▌       | 14/54 [00:01<00:05,  7.53it/s][A
+
+ 28%|██▊       | 15/54 [00:01<00:05,  7.29it/s][A
+
+ 30%|██▉       | 16/54 [00:02<00:05,  7.08it/s][A
+
+ 31%|███▏      | 17/54 [00:02<00:05,  7.20it/s][A
+
+ 33%|███▎      | 18/54 [00:02<00:04,  7.38it/s][A
+
+ 35%|███▌      | 19/54 [00:02<00:04,  7.42it/s][A
+
+ 37%|███▋      | 20/54 [00:02<00:04,  7.36it/s][A
+
+ 39%|███▉      | 21/54 [00:02<00:04,  7.08it/s][A
+
+ 41%|████      | 22/54 [00:02<00:04,  6.97it/s][A
+
+ 43%|████▎     | 23/54 [00:03<00:04,  6.95it/s][A
+
+ 44%|████▍     | 24/54 [00:03<00:04,  6.85it/s][A
+
+ 46%|████▋     | 25/54 [00:03<00:04,  6.86it/s][A
+
+ 48%|████▊     | 26/54 [00:03<00:04,  6.69it/s][A
+
+ 50%|█████     | 27/54 [00:03<00:04,  6.47it/s][A
+
+ 52%|█████▏    | 28/54 [00:03<00:04,  6.39it/s][A
+
+ 54%|█████▎    | 29/54 [00:03<00:03,  6.45it/s][A
+
+ 56%|█████▌    | 30/54 [00:04<00:03,  6.67it/s][A
+
+ 57%|█████▋    | 31/54 [00:04<00:03,  6.87it/s][A
+
+ 59%|█████▉    | 32/54 [00:04<00:03,  6.77it/s][A
+
+ 61%|██████    | 33/54 [00:04<00:03,  6.81it/s][A
+
+ 63%|██████▎   | 34/54 [00:04<00:02,  6.96it/s][A
+
+ 65%|██████▍   | 35/54 [00:04<00:02,  6.81it/s][A
+
+ 67%|██████▋   | 36/54 [00:05<00:02,  6.78it/s][A
+
+ 69%|██████▊   | 37/54 [00:05<00:02,  6.79it/s][A
+
+ 70%|███████   | 38/54 [00:05<00:02,  6.72it/s][A
+
+ 72%|███████▏  | 39/54 [00:05<00:02,  6.77it/s][A
+
+ 74%|███████▍  | 40/54 [00:05<00:02,  6.75it/s][A
+
+ 76%|███████▌  | 41/54 [00:05<00:01,  6.76it/s][A
+
+ 78%|███████▊  | 42/54 [00:05<00:01,  6.70it/s][A
+
+ 80%|███████▉  | 43/54 [00:06<00:01,  6.88it/s][A
+
+ 81%|████████▏ | 44/54 [00:06<00:01,  6.96it/s][A
+
+ 83%|████████▎ | 45/54 [00:06<00:01,  6.84it/s][A
+
+ 85%|████████▌ | 46/54 [00:06<00:01,  6.72it/s][A
+
+ 87%|████████▋ | 47/54 [00:06<00:01,  6.66it/s][A
+
+ 89%|████████▉ | 48/54 [00:06<00:00,  6.56it/s][A
+
+ 91%|█████████ | 49/54 [00:06<00:00,  6.44it/s][A
+
+ 93%|█████████▎| 50/54 [00:07<00:00,  6.40it/s][A
+
+ 94%|█████████▍| 51/54 [00:07<00:00,  6.53it/s][A
+
+ 96%|█████████▋| 52/54 [00:07<00:00,  6.57it/s][A
+
+ 98%|█████████▊| 53/54 [00:07<00:00,  6.55it/s][A
+
+100%|██████████| 54/54 [00:07<00:00,  6.37it/s][A
+                                               
+
+                                               
+[A{'eval_loss': '0.2648', 'eval_model_preparation_time': '0.0132', 'eval_runtime': '8.231', 'eval_samples_per_second': '13.12', 'eval_steps_per_second': '6.561', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 14507, 'eval_num_attended_tokens_seen': '1.181e+06', 'eval_entropy': '0.2831', 'eval_mean_token_accuracy': '0.9903', 'epoch': '1'}
+
+ 50%|█████     | 34/68 [02:34<01:54,  3.36s/it]
+
+100%|██████████| 54/54 [00:07<00:00,  6.37it/s][A
+
+                                               [A[INFO|tokenization_utils_base.py:3417] 2026-12-12 18:34:07,444 >> chat template saved in /mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-34/chat_template.jinja
+[INFO|tokenization_utils_base.py:2154] 2026-12-12 18:34:07,447 >> tokenizer config file saved in /mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-34/tokenizer_config.json
+[INFO|processing_utils.py:1257] 2026-12-12 18:34:11,437 >> chat template saved in /mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-34/chat_template.jinja
+[INFO|processing_utils.py:1278] 2026-12-12 18:34:11,438 >> processor saved in /mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-34/processor_config.json
+12/12/2026 18:34:12 - INFO - halo.checkpoint.parallel.adapters - Saved PEFT adapters to /mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-34
+12/12/2026 18:34:12 - INFO - halo.checkpoint.parallel.sidecars - ✓ Persisted LR scheduler to /mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-34
+
+ 51%|█████▏    | 35/68 [02:43<04:08,  7.52s/it]
+                                               
+{'loss': '0.2578', 'grad_norm': '0.4785', 'learning_rate': '9.506e-05', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 14921, 'num_attended_tokens_seen': '1.357e+06', 'entropy': '0.2918', 'mean_token_accuracy': '0.9963', 'epoch': '1.03'}
+
+ 51%|█████▏    | 35/68 [02:43<04:08,  7.52s/it]
+ 53%|█████▎    | 36/68 [02:46<03:22,  6.33s/it]
+ 54%|█████▍    | 37/68 [02:50<02:52,  5.55s/it]
+ 56%|█████▌    | 38/68 [02:54<02:35,  5.19s/it]
+ 57%|█████▋    | 39/68 [02:58<02:17,  4.74s/it]
+ 59%|█████▉    | 40/68 [03:02<02:02,  4.39s/it]
+                                               
+{'loss': '0.2475', 'grad_norm': '0.2275', 'learning_rate': '7.5e-05', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 17095, 'num_attended_tokens_seen': '1.553e+06', 'entropy': '0.2753', 'mean_token_accuracy': '0.9982', 'epoch': '1.179'}
+
+ 59%|█████▉    | 40/68 [03:02<02:02,  4.39s/it]
+ 60%|██████    | 41/68 [03:05<01:53,  4.20s/it]
+ 62%|██████▏   | 42/68 [03:10<01:47,  4.15s/it]
+ 63%|██████▎   | 43/68 [03:14<01:42,  4.12s/it]
+ 65%|██████▍   | 44/68 [03:17<01:35,  3.96s/it]
+ 66%|██████▌   | 45/68 [03:21<01:29,  3.88s/it]
+                                               
+{'loss': '0.2379', 'grad_norm': '0.1504', 'learning_rate': '5.494e-05', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 19322, 'num_attended_tokens_seen': '1.753e+06', 'entropy': '0.2688', 'mean_token_accuracy': '0.9973', 'epoch': '1.328'}
+
+ 66%|██████▌   | 45/68 [03:21<01:29,  3.88s/it]
+ 68%|██████▊   | 46/68 [03:25<01:27,  3.99s/it]
+ 69%|██████▉   | 47/68 [03:29<01:21,  3.90s/it]
+ 71%|███████   | 48/68 [03:32<01:16,  3.82s/it]
+ 72%|███████▏  | 49/68 [03:36<01:13,  3.87s/it]
+ 74%|███████▎  | 50/68 [03:41<01:11,  3.96s/it]
+                                               
+{'loss': '0.2436', 'grad_norm': '0.08105', 'learning_rate': '3.633e-05', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 21470, 'num_attended_tokens_seen': '1.949e+06', 'entropy': '0.2725', 'mean_token_accuracy': '0.9986', 'epoch': '1.478'}
+
+ 74%|███████▎  | 50/68 [03:41<01:11,  3.96s/it]
+ 75%|███████▌  | 51/68 [03:44<01:06,  3.93s/it]
+ 76%|███████▋  | 52/68 [03:48<01:02,  3.92s/it]
+ 78%|███████▊  | 53/68 [03:53<00:59,  4.00s/it]
+ 79%|███████▉  | 54/68 [03:57<00:56,  4.05s/it]
+ 81%|████████  | 55/68 [04:00<00:51,  3.95s/it]
+                                               
+{'loss': '0.2411', 'grad_norm': '0.25', 'learning_rate': '2.055e-05', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 23656, 'num_attended_tokens_seen': '2.147e+06', 'entropy': '0.2659', 'mean_token_accuracy': '0.9982', 'epoch': '1.627'}
+
+ 81%|████████  | 55/68 [04:00<00:51,  3.95s/it]
+ 82%|████████▏ | 56/68 [04:04<00:46,  3.89s/it]
+ 84%|████████▍ | 57/68 [04:08<00:43,  3.91s/it]
+ 85%|████████▌ | 58/68 [04:12<00:39,  3.93s/it]
+ 87%|████████▋ | 59/68 [04:16<00:34,  3.84s/it]
+ 88%|████████▊ | 60/68 [04:19<00:30,  3.80s/it]
+                                               
+{'loss': '0.2441', 'grad_norm': '0.2734', 'learning_rate': '8.737e-06', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 25798, 'num_attended_tokens_seen': '2.333e+06', 'entropy': '0.2726', 'mean_token_accuracy': '0.9986', 'epoch': '1.776'}
+
+ 88%|████████▊ | 60/68 [04:19<00:30,  3.80s/it]
+ 90%|████████▉ | 61/68 [04:23<00:26,  3.82s/it]
+ 91%|█████████ | 62/68 [04:27<00:22,  3.78s/it]
+ 93%|█████████▎| 63/68 [04:31<00:19,  3.88s/it]
+ 94%|█████████▍| 64/68 [04:35<00:15,  3.80s/it]
+ 96%|█████████▌| 65/68 [04:38<00:11,  3.76s/it]
+                                               
+{'loss': '0.2431', 'grad_norm': '0.377', 'learning_rate': '1.753e-06', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 27961, 'num_attended_tokens_seen': '2.529e+06', 'entropy': '0.2666', 'mean_token_accuracy': '0.9986', 'epoch': '1.925'}
+
+ 96%|█████████▌| 65/68 [04:38<00:11,  3.76s/it]
+ 97%|█████████▋| 66/68 [04:42<00:07,  3.78s/it]
+ 99%|█████████▊| 67/68 [04:47<00:04,  4.01s/it]
+100%|██████████| 68/68 [04:49<00:00,  3.38s/it][INFO|trainer.py:1207] 2026-12-12 18:36:22,167 >> The following columns in the Evaluation set don't have a corresponding argument in `PeftModelForCausalLM.forward` and have been ignored: attention_mask. If attention_mask are not expected by `PeftModelForCausalLM.forward`,  you can safely ignore this message.
+[INFO|trainer.py:2957] 2026-12-12 18:36:22,175 >> 
+***** Running Evaluation *****
+[INFO|trainer.py:2959] 2026-12-12 18:36:22,175 >>   Num examples = 108
+[INFO|trainer.py:2962] 2026-12-12 18:36:22,175 >>   Batch size = 2
+
+
+  0%|          | 0/54 [00:00<?, ?it/s][A
+
+  4%|▎         | 2/54 [00:00<00:03, 13.32it/s][A
+
+  7%|▋         | 4/54 [00:00<00:05,  8.72it/s][A
+
+  9%|▉         | 5/54 [00:00<00:06,  7.83it/s][A
+
+ 11%|█         | 6/54 [00:00<00:06,  7.53it/s][A
+
+ 13%|█▎        | 7/54 [00:00<00:06,  7.31it/s][A
+
+ 15%|█▍        | 8/54 [00:00<00:05,  7.73it/s][A
+
+ 17%|█▋        | 9/54 [00:01<00:05,  7.84it/s][A
+
+ 19%|█▊        | 10/54 [00:01<00:05,  8.04it/s][A
+
+ 20%|██        | 11/54 [00:01<00:05,  8.29it/s][A
+
+ 22%|██▏       | 12/54 [00:01<00:05,  7.88it/s][A
+
+ 24%|██▍       | 13/54 [00:01<00:05,  7.72it/s][A
+
+ 26%|██▌       | 14/54 [00:01<00:05,  7.64it/s][A
+
+ 28%|██▊       | 15/54 [00:01<00:05,  7.36it/s][A
+
+ 30%|██▉       | 16/54 [00:02<00:05,  7.15it/s][A
+
+ 31%|███▏      | 17/54 [00:02<00:05,  7.22it/s][A
+
+ 33%|███▎      | 18/54 [00:02<00:04,  7.40it/s][A
+
+ 35%|███▌      | 19/54 [00:02<00:04,  7.45it/s][A
+
+ 37%|███▋      | 20/54 [00:02<00:04,  7.36it/s][A
+
+ 39%|███▉      | 21/54 [00:02<00:04,  7.06it/s][A
+
+ 41%|████      | 22/54 [00:02<00:04,  6.97it/s][A
+
+ 43%|████▎     | 23/54 [00:03<00:04,  6.99it/s][A
+
+ 44%|████▍     | 24/54 [00:03<00:04,  6.94it/s][A
+
+ 46%|████▋     | 25/54 [00:03<00:04,  6.93it/s][A
+
+ 48%|████▊     | 26/54 [00:03<00:04,  6.78it/s][A
+
+ 50%|█████     | 27/54 [00:03<00:04,  6.63it/s][A
+
+ 52%|█████▏    | 28/54 [00:03<00:04,  6.46it/s][A
+
+ 54%|█████▎    | 29/54 [00:03<00:03,  6.52it/s][A
+
+ 56%|█████▌    | 30/54 [00:04<00:03,  6.72it/s][A
+
+ 57%|█████▋    | 31/54 [00:04<00:03,  6.89it/s][A
+
+ 59%|█████▉    | 32/54 [00:04<00:03,  6.79it/s][A
+
+ 61%|██████    | 33/54 [00:04<00:03,  6.79it/s][A
+
+ 63%|██████▎   | 34/54 [00:04<00:02,  6.96it/s][A
+
+ 65%|██████▍   | 35/54 [00:04<00:02,  6.87it/s][A
+
+ 67%|██████▋   | 36/54 [00:04<00:02,  6.79it/s][A
+
+ 69%|██████▊   | 37/54 [00:05<00:02,  6.74it/s][A
+
+ 70%|███████   | 38/54 [00:05<00:02,  6.73it/s][A
+
+ 72%|███████▏  | 39/54 [00:05<00:02,  6.74it/s][A
+
+ 74%|███████▍  | 40/54 [00:05<00:02,  6.78it/s][A
+
+ 76%|███████▌  | 41/54 [00:05<00:01,  6.79it/s][A
+
+ 78%|███████▊  | 42/54 [00:05<00:01,  6.69it/s][A
+
+ 80%|███████▉  | 43/54 [00:05<00:01,  6.86it/s][A
+
+ 81%|████████▏ | 44/54 [00:06<00:01,  6.90it/s][A
+
+ 83%|████████▎ | 45/54 [00:06<00:01,  6.84it/s][A
+
+ 85%|████████▌ | 46/54 [00:06<00:01,  6.74it/s][A
+
+ 87%|████████▋ | 47/54 [00:06<00:01,  6.70it/s][A
+
+ 89%|████████▉ | 48/54 [00:06<00:00,  6.58it/s][A
+
+ 91%|█████████ | 49/54 [00:06<00:00,  6.46it/s][A
+
+ 93%|█████████▎| 50/54 [00:07<00:00,  6.41it/s][A
+
+ 94%|█████████▍| 51/54 [00:07<00:00,  6.52it/s][A
+
+ 96%|█████████▋| 52/54 [00:07<00:00,  6.59it/s][A
+
+ 98%|█████████▊| 53/54 [00:07<00:00,  6.60it/s][A
+
+100%|██████████| 54/54 [00:07<00:00,  6.47it/s][A
+                                               
+
+                                               
+[A{'eval_loss': '0.2675', 'eval_model_preparation_time': '0.0132', 'eval_runtime': '8.094', 'eval_samples_per_second': '13.34', 'eval_steps_per_second': '6.671', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 29014, 'eval_num_attended_tokens_seen': '2.529e+06', 'eval_entropy': '0.2712', 'eval_mean_token_accuracy': '0.9879', 'epoch': '2'}
+
+100%|██████████| 68/68 [04:57<00:00,  3.38s/it]
+
+100%|██████████| 54/54 [00:07<00:00,  6.47it/s][A
+
+                                               [A[INFO|tokenization_utils_base.py:3417] 2026-12-12 18:36:30,352 >> chat template saved in /mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-68/chat_template.jinja
+[INFO|tokenization_utils_base.py:2154] 2026-12-12 18:36:30,355 >> tokenizer config file saved in /mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-68/tokenizer_config.json
+[INFO|processing_utils.py:1257] 2026-12-12 18:36:34,269 >> chat template saved in /mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-68/chat_template.jinja
+[INFO|processing_utils.py:1278] 2026-12-12 18:36:34,271 >> processor saved in /mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-68/processor_config.json
+12/12/2026 18:36:34 - INFO - halo.checkpoint.parallel.adapters - Saved PEFT adapters to /mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-68
+12/12/2026 18:36:34 - INFO - halo.checkpoint.parallel.sidecars - ✓ Persisted LR scheduler to /mnt/halo/checkpoints/ministral3_8b_docproof_nebius/checkpoint-68
+[INFO|trainer.py:2003] 2026-12-12 18:36:34,699 >> 
+
+Training completed. Do not forget to share your model on huggingface.co/models =)
+
+
+
+                                               
+{'train_runtime': '301.7', 'train_samples_per_second': '3.553', 'train_steps_per_second': '0.225', 'train_loss': '0.286', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 29014, 'epoch': '2'}
+
+100%|██████████| 68/68 [05:01<00:00,  3.38s/it]
+100%|██████████| 68/68 [05:01<00:00,  4.44s/it]
+12/12/2026 18:36:34 - INFO - halo.entrypoints.script - SFT training completed successfully!
+
+/usr/local/lib/python3.12/dist-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing` is deprecated and will be removed in v6. Use `activation_checkpointing` instead.
+  warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+/usr/local/lib/python3.12/dist-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing_kwargs` is deprecated and will be removed in v6. Use `activation_checkpointing_kwargs` instead.
+  warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+[INFO|training_args.py:1845] 2026-12-12 18:29:45,323 >> PyTorch: setting up devices

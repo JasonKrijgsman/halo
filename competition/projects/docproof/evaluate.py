@@ -275,8 +275,9 @@ def score_general_regression(model: Any, tokenizer: Any, items: list[dict[str, A
         new_toks = gen[:, enc["input_ids"].shape[1] :]
         outs = tokenizer.batch_decode(new_toks, skip_special_tokens=True)
         for txt, it in zip(outs, b_items):
-            nums = re.findall(r"-?\d+", txt)
-            pred = nums[-1] if nums else txt.strip()
+            clean_txt = txt.replace(",", "")
+            nums = re.findall(r"-?\d+", clean_txt)
+            pred = nums[-1] if nums else clean_txt.strip()
             if pred == str(it["expected"]).strip():
                 correct += 1
     return round(100.0 * correct / max(1, len(items)), 2)
