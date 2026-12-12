@@ -351,5 +351,20 @@ def test_analyze_step_c_sweep_per_situation_sign_tests(tmp_path: Path) -> None:
     assert wc_cmp["sign_test_p_better_one_sided"] < 0.002
 
 
+def test_lovable_bundle_fresh300_zero_leak_guard() -> None:
+    import pytest
+    from competition.build_lovable_bundle import assert_zero_fresh300_leakage
+
+    fresh_ids = {"secret_repo_42", "blind-pkg_999"}
+    assert_zero_fresh300_leakage({"episodes": [{"task_id": "click_2935"}]}, fresh_ids, "replay_episodes.json")
+    with pytest.raises(ValueError, match="fresh300 leakage guard"):
+        assert_zero_fresh300_leakage(
+            {"cards": [{"task_id": "click_2935"}, {"note": "saw blind-pkg_999 here"}]},
+            fresh_ids,
+            "judge_deck.json",
+        )
+
+
+
 
 
