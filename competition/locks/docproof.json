@@ -1,0 +1,16 @@
+{
+  "protocol_id": "halo_ministral3_8b_docproof_v1",
+  "track": "ft-mistral",
+  "base_model": "mistralai/Ministral-3-8B-Instruct-2512-BF16",
+  "trained_checkpoint": "JasonKrijgsman/ministral-3-8b-halo-docproof",
+  "eval_dataset": "JasonKrijgsman/halo-ministral3-docproof-eval",
+  "seeds": [20261212, 20261213, 20261214],
+  "temperature": 0.2,
+  "top_p": 0.95,
+  "max_new_tokens": 160,
+  "max_length": 4096,
+  "batch_size": 8,
+  "primary_split": "test_unseen_libs.jsonl",
+  "regression_split": "test_general_regression_128.jsonl",
+  "bootstrap_draws": 2000
+}
