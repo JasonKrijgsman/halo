@@ -60,7 +60,7 @@ partner:
   used: ''
   url: ''
   video: ''
-final_review: false
+final_review: true
 trajectories:
 - https://huggingface.co/spaces/JasonKrijgsman/halo-opt-meta-glimmer-head-writeup/resolve/main/trajectories_opt_meta_redacted.tar.gz
 builds_on: []
