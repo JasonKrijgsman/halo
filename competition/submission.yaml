@@ -7,7 +7,7 @@ description: We post-trained nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 w
   and Mamba2 LoRA on DepSolve (480 training and 120 disjoint validation manifests on closed-world 5-package dependency graphs,
   4 candidate versions per package, and 6 to 8 constraints per manifest). Across 3 seeds on 300 unseen-ecosystem manifests,
   joint accuracy rose from 13.78% (124/900) to 64.11% (577/900; +50.33 pp, 2,000-draw item-level paired bootstrap 95% CI
-  [+44.78, +56.11] pp, p < 0.0005 with 0/2,000 nonpositive bootstrap differences observed), driven by 97.78 SAT/UNSAT Macro-F1
+  [+44.78, +56.11] pp, two-sided add-one p < 0.001 with 0/2,000 nonpositive bootstrap differences observed), driven by 97.78 SAT/UNSAT Macro-F1
   (from 56.16) and 82.22% minimal UNSAT core localization (370/450, from 81/450 = 18.00%) versus 46.00% full SAT assignment
   (207/450, from 43/450 = 9.56% unrounded pooled; 9.55% mean of two-decimal rounded seed rates). On the 128-item non-thinking
   general check, accuracy moved from 20.31% (26/128) to 17.19% (22/128, -3.12 pp; wide N=128 interval of about +/- 9.5 pp

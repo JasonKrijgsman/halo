@@ -20,7 +20,7 @@ Contradiction classification at `97.78` SAT/UNSAT Macro-F1 and minimal UNSAT cor
 ## Result
 
 We evaluated base `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` and our Halo LoRA adapter on one `B200` GPU across 3 locked seeds (`20261212, 20261213, 20261214`) on 300 unseen-ecosystem manifests with `enable_thinking=False`.
-The 2,000-draw item-level paired bootstrap produced a 95% confidence interval of `+44.78` to `+56.11` percentage points, `[+44.78, +56.11]` pp, with `0/2,000` nonpositive bootstrap differences observed and `p < 0.0005`.
+The 2,000-draw item-level paired bootstrap produced a 95% confidence interval of `+44.78` to `+56.11` percentage points, `[+44.78, +56.11]` pp, with `0/2,000` nonpositive bootstrap differences observed (`two-sided add-one p < 0.001`).
 
 - Unseen evaluation split joint exact accuracy on 300 items, split into `150` SAT and `150` UNSAT per seed: `13.78%` or `124/900` across per-seed counts `43/300`, `34/300`, and `47/300` on base vs `64.11%` or `577/900` across `191/300`, `194/300`, and `192/300` on trained, a `+50.33` percentage-point gain.
 - SAT/UNSAT satisfiability status Macro-F1: `56.16` on base vs `97.78` on trained.
