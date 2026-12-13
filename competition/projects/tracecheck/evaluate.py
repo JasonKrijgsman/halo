@@ -300,7 +300,7 @@ def score_general_regression(
     tokenizer: Any,
     items: list[dict[str, Any]],
     eos_ids: list[int],
-    batch_size: int = 16,
+    batch_size: int = 32,
 ) -> float:
     tokenizer.padding_side = "left"
     prompts = [
@@ -392,10 +392,12 @@ def main() -> int:
         dev_map: Any = "cuda"
         max_mem = None
     else:
+        import os as _os
+        torch.set_num_threads(min(16, _os.cpu_count() or 16))
         free_b, _ = torch.cuda.mem_get_info(0) if torch.cuda.is_available() else (0, 0)
-        gpu_gib = max(14, int((free_b - 5 * (1024**3)) // (1024**3)))
+        gpu_gib = max(14, int((free_b - 6 * (1024**3)) // (1024**3)))
         dev_map = "auto"
-        max_mem = {0: f"{gpu_gib}GiB", "cpu": "72GiB"}
+        max_mem = {0: f"{gpu_gib}GiB", "cpu": "78GiB"}
     print(f"Loading Inkling-2-Mini ({base_id}) dequantized to bfloat16 (device_map={dev_map}, max_memory={max_mem})...", flush=True)
     tokenizer = AutoTokenizer.from_pretrained(base_id, revision=base_rev, token=tok_arg)
     if tokenizer.pad_token is None:
@@ -425,6 +427,7 @@ def main() -> int:
         print(f"Attaching trained TraceCheck LoRA adapter {trained_id}...", flush=True)
         peft_kw: dict[str, Any] = {"adapter_name": "tracecheck", "token": tok_arg}
         if max_mem is not None:
+            peft_kw["max_memory"] = max_mem
             peft_kw["offload_folder"] = "/tmp/inkling_peft_offload"
         model = PeftModel.from_pretrained(base_model, trained_id, **peft_kw)
         model.eval()
