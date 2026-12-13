@@ -223,13 +223,18 @@ def evaluate_trace_split(
     seed_commit_count_accs: list[float] = []
     per_item_hit_sum = [0.0] * len(rows)
 
+    order = sorted(range(len(prompts)), key=lambda i: len(prompts[i]))
+    sorted_prompts = [prompts[i] for i in order]
+
     for sd in seeds:
         torch.manual_seed(sd)
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(sd)
-        preds: list[dict[str, Any]] = []
-        for start in range(0, len(prompts), batch_size):
-            b_prompts = prompts[start : start + batch_size]
+        preds_sorted: list[dict[str, Any]] = []
+        num_batches = (len(sorted_prompts) + batch_size - 1) // batch_size
+        for b_idx, start in enumerate(range(0, len(sorted_prompts), batch_size), start=1):
+            t_b = time.monotonic()
+            b_prompts = sorted_prompts[start : start + batch_size]
             enc = tokenizer(
                 b_prompts,
                 return_tensors="pt",
@@ -249,7 +254,15 @@ def evaluate_trace_split(
             new_toks = gen[:, enc["input_ids"].shape[1] :]
             txts = tokenizer.batch_decode(new_toks, skip_special_tokens=False)
             for t in txts:
-                preds.append(parse_tracecheck_json(t))
+                preds_sorted.append(parse_tracecheck_json(t))
+            print(
+                f"  [seed={sd} batch={b_idx}/{num_batches}] n={len(b_prompts)} gen_toks={new_toks.shape[1]} dt={time.monotonic()-t_b:.1f}s",
+                flush=True,
+            )
+
+        preds = [None] * len(rows)  # type: ignore[list-item]
+        for orig_i, pr_obj in zip(order, preds_sorted):
+            preds[orig_i] = pr_obj
 
         joint_hits = 0
         viol_tot = viol_step_hits = 0
@@ -301,7 +314,7 @@ def score_general_regression(
     tokenizer: Any,
     items: list[dict[str, Any]],
     eos_ids: list[int],
-    batch_size: int = 32,
+    batch_size: int = 64,
 ) -> float:
     tokenizer.padding_side = "left"
     prompts = [
@@ -316,7 +329,7 @@ def score_general_regression(
         enc = tokenizer(b_prompts, return_tensors="pt", padding=True, truncation=True, max_length=1024).to(device)
         gen = model.generate(
             **enc,
-            max_new_tokens=96,
+            max_new_tokens=32,
             do_sample=False,
             eos_token_id=eos_ids,
             pad_token_id=tokenizer.pad_token_id,
@@ -494,7 +507,7 @@ def main() -> int:
         has_peft = True
 
     if use_expert_streamer:
-        install_pinned_expert_streamer(model, has_peft=has_peft, resident_loop_layers=6)
+        install_pinned_expert_streamer(model, has_peft=has_peft, resident_loop_layers=8)
 
     results: dict[str, Any] = {
         "protocol": proto["protocol_id"],

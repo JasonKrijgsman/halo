@@ -18,8 +18,8 @@
   ],
   "temperature": 0.2,
   "top_p": 0.95,
-  "max_new_tokens": 96,
+  "max_new_tokens": 56,
   "max_length": 2048,
-  "batch_size": 32,
+  "batch_size": 60,
   "bootstrap_draws": 2000
 }
