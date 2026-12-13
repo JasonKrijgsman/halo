@@ -393,7 +393,7 @@ def main() -> int:
         max_mem = None
     else:
         free_b, _ = torch.cuda.mem_get_info(0) if torch.cuda.is_available() else (0, 0)
-        gpu_gib = max(16, int((free_b - 2 * (1024**3)) // (1024**3)))
+        gpu_gib = max(14, int((free_b - 5 * (1024**3)) // (1024**3)))
         dev_map = "auto"
         max_mem = {0: f"{gpu_gib}GiB", "cpu": "72GiB"}
     print(f"Loading Inkling-2-Mini ({base_id}) dequantized to bfloat16 (device_map={dev_map}, max_memory={max_mem})...", flush=True)
@@ -413,6 +413,8 @@ def main() -> int:
     }
     if max_mem is not None:
         load_kw["max_memory"] = max_mem
+        load_kw["offload_buffers"] = True
+        load_kw["offload_folder"] = "/tmp/inkling_base_offload"
     base_model = AutoModelForImageTextToText.from_pretrained(base_id, **load_kw)
     finalize_loaded_model(base_model)
     base_model.eval()
@@ -421,7 +423,10 @@ def main() -> int:
     has_peft = False
     if args.side in ("trained", "both"):
         print(f"Attaching trained TraceCheck LoRA adapter {trained_id}...", flush=True)
-        model = PeftModel.from_pretrained(base_model, trained_id, adapter_name="tracecheck", token=tok_arg)
+        peft_kw: dict[str, Any] = {"adapter_name": "tracecheck", "token": tok_arg}
+        if max_mem is not None:
+            peft_kw["offload_folder"] = "/tmp/inkling_peft_offload"
+        model = PeftModel.from_pretrained(base_model, trained_id, **peft_kw)
         model.eval()
         has_peft = True
 
