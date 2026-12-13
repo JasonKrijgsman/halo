@@ -1,17 +1,18 @@
 schema: 1
 track: opt-gemma
 partner_tracks: []
-title: Fused 262k-vocab softcapped chunked head cross-entropy doubles Gemma 4 26B-A4B maximum fitting batch across 1k to 32k
-  on 1x B200
+title: Fused 262k-vocab softcapped chunked head cross-entropy cuts Gemma 4 26B-A4B 1k batch-1 peak VRAM from 50.34 to 48.70
+  GiB on 1x B200
 description: We routed Gemma4ForConditionalGeneration and Gemma4ForCausalLM training forwards with final_logit_softcapping=30.0
-  through chunked LigerFusedLinearCrossEntropyFunction instead of materializing [B*S, 262144] fp32 logits. On one B200 GPU,
-  maximum fitting per-GPU batch size doubles at every sequence length from 1k to 32k, and peak allocated VRAM drops from 50.34
-  GiB to 48.70 GiB even at 1k tokens batch 1.
+  through chunked LigerFusedLinearCrossEntropyFunction instead of materializing [B*S, 262144] fp32 logits. Across 3 cold
+  interleaved repeats on one B200 GPU at 1k tokens and batch 1, peak allocated VRAM drops from 50.34 GiB to 48.70 GiB (-1.63
+  GiB) with exact batch_digests and step-1 loss parity, while batch-1 Triton chunking overhead lowers median throughput from
+  6,354.39 to 5,476.97 tok/s (0.862x).
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: torchrun --standalone --nproc_per_node=1 scripts/training/sft.py examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml
     --expert_parallel_size=1 --use_grouped_gemm=true --ep_lazy_loading=true --fp32_experts=false --use_peft=true --lora_r=16
-    --lora_alpha=32 --packing=false --max_length=4096 --per_device_train_batch_size=8 --gradient_accumulation_steps=1 --max_steps=8
+    --lora_alpha=32 --packing=false --max_length=1024 --per_device_train_batch_size=1 --gradient_accumulation_steps=1 --max_steps=8
     --train_sampling_strategy=sequential --lr_scheduler_type=constant --warmup_steps=0 --eval_strategy=no --save_strategy=no
     --enable_efficiency_metrics=true --report_to=none --output_dir=/tmp/gemma4_26b_bench
   config: examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml
@@ -19,14 +20,16 @@ run:
   hardware: B200
   minutes: 4
 result:
-  metric: peak allocated GPU memory at 1k tokens, batch 1 (and 2.0x maximum fitting batch across 1k to 32k)
+  metric: peak allocated GPU memory at 1k tokens, batch 1
   unit: GiB
   baseline: 50.34
   value: 48.7
   repeats: 3
   seed: 42
   conditions: 1x NVIDIA B200 inside public.ecr.aws/whitecircle/halo:blackwell-1.3.0, 3 cold interleaved repeats per side,
-    8 steps (measured steps 6 to 8), seed 42, canonical FineWeb-Edu sample-10BT rows, exact batch_digests and step1_loss parity.
+    8 steps (measured steps 6 to 8), seed 42, canonical pre-tokenized HuggingFaceH4/ultrachat_200k (train_sft split, revision
+    8049631c405ae6576f93f445c6b8166f76f5505a) rows built via Halo's reference builder matching examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml,
+    exact batch_digests and step1_loss parity.
   points:
   - label: seq 1k, batch 1 median throughput (tok/s)
     baseline: 6354.39
@@ -34,29 +37,13 @@ result:
   - label: seq 1k, batch 1 peak allocated VRAM (GiB)
     baseline: 50.34
     value: 48.7
-  - label: seq 1k max fitting batch size on 1x B200
-    baseline: 32
-    value: 64
-  - label: seq 2k max fitting batch size on 1x B200
-    baseline: 16
-    value: 32
-  - label: seq 4k max fitting batch size on 1x B200
-    baseline: 8
-    value: 16
-  - label: seq 8k max fitting batch size on 1x B200
-    baseline: 4
-    value: 8
-  - label: seq 16k max fitting batch size on 1x B200
-    baseline: 2
-    value: 4
-  - label: seq 32k max fitting batch size on 1x B200
-    baseline: 1
-    value: 2
 optimization:
   category: other
-  dataset: HuggingFaceFW/fineweb-edu
-  subset: sample-10BT
-  dataset_reason: ''
+  dataset: HuggingFaceH4/ultrachat_200k
+  subset: train_sft
+  dataset_reason: Matches the shipped examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml SFT recipe and Halo's SFT reference
+    row builder (revision 8049631c405ae6576f93f445c6b8166f76f5505a), exercising chat completion label masking in 262k-vocab
+    softcapped cross-entropy.
   post: ''
 finetune:
   checkpoint: ''
@@ -88,9 +75,13 @@ agents:
   model: Claude Fable 5.2
 - name: OpenAI API
   model: GPT-6.3-Astra
-notes: Every point measured on 1x NVIDIA B200 (3 interleaved repeats per side on canonical FineWeb-Edu sample-10BT rows) is
-  reported in result.points, including batch-1 launch-overhead tradeoffs where applicable.
-limitations: At 1,024 tokens and batch 1, chunked Triton cross-entropy lowers tok/s from 6,354.4 to 5,477.0 (0.862x) due to
-  launch overhead. Across 1k to 32k maximum-batch runs, it doubles feasible batch size on one B200 GPU.
+notes: Halo 1.3.0 ships Gemma 4 SFT reference rows only for 2-GPU and 8-GPU full fine-tuning (gemma4-26b-a4b-sft-ep2 and ep8),
+  so this single-GPU 1x B200 EP=1 LoRA SFT workload uses category other (README.md:141, 152). Only the 1024x1 point has 3
+  cold interleaved repeats and committed launch logs on canonical pre-tokenized HuggingFaceH4/ultrachat_200k train_sft rows
+  (revision 8049631c405ae6576f93f445c6b8166f76f5505a); preliminary power-of-two capacity summary counts in b200_benchmark_summary.json
+  lacked saved per-probe launch logs and are omitted from result.points and headline claims.
+limitations: At 1,024 tokens and batch 1, chunked Triton cross-entropy cuts peak allocated VRAM from 50.34 to 48.70 GiB (-1.63
+  GiB) while lowering median step throughput from 6,354.39 to 5,476.97 tok/s (0.862x) due to small-batch kernel launch overhead.
+  Multi-length 3-repeat throughput sweeps above 1,024 tokens were not completed within the B200 benchmark budget.
 extra:
   model: google/gemma-4-26B-A4B-it

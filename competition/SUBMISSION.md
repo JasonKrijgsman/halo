@@ -12,25 +12,33 @@
 ## What changed and why
 
 `Gemma-4-26B-A4B` uses a `262,144`-token vocabulary with `final_logit_softcapping=30.0`, which Halo's stock Liger patcher skipped on `Gemma4ForConditionalGeneration`.
-Materializing `[B*S, 262144]` `fp32` logits before and after tanh softcapping capped `1k`-token batches at `32` and `4k`-token batches at `8` on one `B200`.
+Materializing `[B*S, 262144]` `fp32` logits before and after tanh softcapping allocates multi-gigabyte vocabulary buffers during SFT.
 We added `apply_gemma4_patches` in `halo/models/families/gemma4.py` and wired it into `halo/model_loading/finalization.py`.
-Chunked `LigerFusedLinearCrossEntropyFunction` eliminates the `[B*S, 262144]` logits tensor and doubles maximum fitting batch across `1k` to `32k`.
+Routing training forwards through chunked `LigerFusedLinearCrossEntropyFunction` with `softcap=30.0` eliminates the `[B*S, 262144]` logits tensor while preserving `batch_digests` and `step1_loss` parity.
 
 ## Result
 
-We measured `base_commit` and `opt-gemma-head-softcap` inside `halo:blackwell-1.3.0` on one `B200` GPU with 3 cold interleaved repeats per side.
-Headline `peak allocated GPU memory at 1k tokens, batch 1 (and 2.0x maximum fitting batch across 1k to 32k)` moved from `50.34` to `48.7` `GiB` with identical `batch_digests` and `step1_loss`.
+We measured `base_commit` and `opt-gemma-head-softcap` inside `public.ecr.aws/whitecircle/halo:blackwell-1.3.0` on one `B200` GPU with 3 cold interleaved repeats per side (`seed=42`, 8 steps, measured steps 6 to 8).
+Both sides trained identical canonical pre-tokenized `HuggingFaceH4/ultrachat_200k` (`train_sft` split, revision `8049631c405ae6576f93f445c6b8166f76f5505a`) rows built via Halo's reference builder matching `examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml`.
+Halo 1.3.0 defines Gemma 4 SFT reference rows only for 2-GPU and 8-GPU full fine-tuning (`gemma4-26b-a4b-sft-ep2` and `ep8`), so this single-GPU `1x B200` `EP=1` LoRA memory measurement enters `category: other`.
+Headline `peak allocated GPU memory at 1k tokens, batch 1` dropped from `50.34` to `48.70` `GiB` (`-1.63` `GiB`) with passing `batch_digests`, `step1_loss`, `loss_band`, and `loss_mean` checks.
 
-- `seq 1k, batch 1`: `6354.39` to `5476.97` tok/s (`0.862x`), peak VRAM `50.34` to `48.7` GiB.
-- Maximum fitting batch size on one `B200` doubled across lengths: `1k` `32` to `64`, `2k` `16` to `32`, `4k` `8` to `16`, `8k` `4` to `8`, `16k` `2` to `4`, `32k` `1` to `2`.
+- `seq 1k, batch 1` peak allocated VRAM: `50.34` GiB on base vs `48.70` GiB on head (`-1.63` GiB).
+- `seq 1k, batch 1` median step throughput: `6354.39` tok/s on base vs `5476.97` tok/s on head (`0.862x`, a 13.8% batch-1 slowdown from Triton chunking launch overhead).
 
 ## How to reproduce
 
 ```bash
-torchrun --standalone --nproc_per_node=1 scripts/training/sft.py examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml --expert_parallel_size=1 --use_grouped_gemm=true --ep_lazy_loading=true --fp32_experts=false --use_peft=true --lora_r=16 --lora_alpha=32 --packing=false --max_length=4096 --per_device_train_batch_size=8 --gradient_accumulation_steps=1 --max_steps=8 --train_sampling_strategy=sequential --lr_scheduler_type=constant --warmup_steps=0 --eval_strategy=no --save_strategy=no --enable_efficiency_metrics=true --report_to=none --output_dir=/tmp/gemma4_26b_bench
+torchrun --standalone --nproc_per_node=1 scripts/training/sft.py examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml --expert_parallel_size=1 --use_grouped_gemm=true --ep_lazy_loading=true --fp32_experts=false --use_peft=true --lora_r=16 --lora_alpha=32 --packing=false --max_length=1024 --per_device_train_batch_size=1 --gradient_accumulation_steps=1 --max_steps=8 --train_sampling_strategy=sequential --lr_scheduler_type=constant --warmup_steps=0 --eval_strategy=no --save_strategy=no --enable_efficiency_metrics=true --report_to=none --output_dir=/tmp/gemma4_26b_bench
 ```
 
-This command runs unmodified on both `base_commit` and `opt-gemma-head-softcap` on one `B200` GPU in 4 minutes.
+This single-run command executes unmodified on both `base_commit` and `opt-gemma-head-softcap` on one `B200` GPU in about 4 minutes over `HuggingFaceH4/ultrachat_200k@train_sft`.
+
+## Platforms used
+
+- Halo 1.3.0: `scripts/training/sft.py`, `EP=1` grouped-GEMM lazy MoE loader, Liger fused linear cross-entropy, and reference SFT data builder inside `public.ecr.aws/whitecircle/halo:blackwell-1.3.0`.
+- Modal: `1x NVIDIA B200` GPU container for the 3-repeat interleaved `1024x1` benchmark and exploratory capacity probes (`26.58` B200 GPU-minutes).
+- Hugging Face Hub: model weights `google/gemma-4-26B-A4B-it` at `4d7ae4984b7db7de8f8457170b3f1a419ee76d52`, dataset `HuggingFaceH4/ultrachat_200k` at `8049631c405ae6576f93f445c6b8166f76f5505a`, and writeup Space.
 
 ## What it builds on
 
@@ -38,7 +46,8 @@ Nothing outside Halo 1.3.0, PyTorch, Triton, and Liger Kernel already shipped in
 
 ## Limits
 
-At 1,024 tokens and batch 1, chunked Triton cross-entropy lowers tok/s from 6,354.4 to 5,477.0 (0.862x) due to launch overhead. Across 1k to 32k maximum-batch runs, it doubles feasible batch size on one B200 GPU.
+At 1,024 tokens and batch 1, chunked Triton cross-entropy lowers median throughput from `6354.39` to `5476.97` tok/s (`0.862x`) because small-token chunk launches cost more than materializing one `1024 x 262144` logits slice.
+Exploratory power-of-two capacity counts recorded in `b200_benchmark_summary.json` did not retain per-probe launch logs, so they are excluded from `result.points` and headline claims, and 3-repeat throughput sweeps at 2k to 32k tokens were not measured.
 
 ## Acknowledgment
 
