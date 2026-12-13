@@ -1,0 +1,20 @@
+{
+  "protocol_id": "halo_muse_glimmer_30b_chartproof_v1",
+  "track": "ft-meta",
+  "base_model": "meta-models/Muse-Glimmer-30B",
+  "base_revision": "1297fd7dfeac4598948a5d15886968435c81c2b7",
+  "trained_checkpoint": "JasonKrijgsman/muse-glimmer-30b-halo-chartproof",
+  "train_dataset": "JasonKrijgsman/halo-muse-glimmer-chartproof-data",
+  "eval_dataset": "JasonKrijgsman/halo-muse-glimmer-chartproof-eval",
+  "chat_template_path": "jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja",
+  "primary_split": "test_unseen_charts.jsonl",
+  "regression_split": "test_general_regression_128.jsonl",
+  "image_resolution_px": [336, 224],
+  "seeds": [20261212, 20261213, 20261214],
+  "temperature": 0.2,
+  "top_p": 0.95,
+  "max_new_tokens": 320,
+  "max_length": 2048,
+  "batch_size": 8,
+  "bootstrap_draws": 2000
+}
