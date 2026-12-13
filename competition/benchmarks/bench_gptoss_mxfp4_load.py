@@ -6,8 +6,10 @@ from __future__ import annotations
 import argparse
 import gc
 import json
+import os
 import time
 
+from huggingface_hub import snapshot_download
 import torch
 from transformers import AutoConfig, GptOssForCausalLM
 
@@ -20,12 +22,13 @@ MODEL_ID = "openai/gpt-oss-20b"
 MODEL_REV = "6cee5e81ee83917806bbde320786a8fb61efebee"
 
 
-def measure_once(ep_size: int = 1) -> dict:
+def measure_once(ep_size: int = 1, snap_dir: str | None = None) -> dict:
+    snap = snap_dir or os.environ.get("SNAP_DIR") or snapshot_download(MODEL_ID, revision=MODEL_REV, token=False)
     orig_apply = ep_lazy_loader.apply_ep_layers
     ep_lazy_loader.apply_ep_layers = lambda model, *a, **k: model
     try:
         gc.collect()
-        cfg = AutoConfig.from_pretrained(MODEL_ID, revision=MODEL_REV)
+        cfg = AutoConfig.from_pretrained(snap)
         ep_cfg = EPConfig(
             ep_size=ep_size,
             stage_world_size=ep_size,
@@ -35,13 +38,12 @@ def measure_once(ep_size: int = 1) -> dict:
         )
         t0 = time.perf_counter()
         model = load_ep_model_lazy(
-            MODEL_ID,
+            snap,
             ep_cfg,
             cfg,
             dtype=torch.bfloat16,
             trust_remote_code=False,
             model_class=GptOssForCausalLM,
-            revision=MODEL_REV,
         )
         elapsed_s = time.perf_counter() - t0
         sd = model.state_dict()
@@ -50,7 +52,6 @@ def measure_once(ep_size: int = 1) -> dict:
         for k, v in sd.items():
             if k.rpartition(".")[2] in MXFP4_PROJECTIONS:
                 expert_bytes += v.numel() * v.element_size()
-                # Deterministic bit-exact checksum over first and last row of expert 0
                 flat_i16 = v.view(torch.int16).reshape(-1)
                 checksum_i64 = (checksum_i64 + int(flat_i16[:4096].to(torch.int64).sum().item())) & 0xFFFFFFFFFFFFFFFF
         decoded_gib = expert_bytes / (1024.0**3)
@@ -71,9 +72,10 @@ def measure_once(ep_size: int = 1) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ep-size", type=int, default=1)
+    ap.add_argument("--snap-dir", type=str, default=None)
     args = ap.parse_args()
-    res = measure_once(args.ep_size)
-    print("GPTOSS_MXFP4_LOAD_RESULT " + json.dumps(res, sort_keys=True), flush=True)
+    res = measure_once(args.ep_size, args.snap_dir)
+    print("GPTOSS_MXFP4_RESULT " + json.dumps(res, sort_keys=True), flush=True)
 
 
 if __name__ == "__main__":
