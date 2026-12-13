@@ -119,7 +119,7 @@ partner:
   video: ''
 final_review: false
 trajectories:
-- https://huggingface.co/datasets/JasonKrijgsman/halo-gemma4-swe-posttrain/blob/main/trajectories/trajectories_redacted.tar.gz
+- https://huggingface.co/datasets/JasonKrijgsman/halo-gemma4-swe-posttrain/resolve/main/trajectories/trajectories_redacted.tar.gz
 builds_on: []
 writeup: https://huggingface.co/spaces/JasonKrijgsman/halo-gemma4-swe-writeup
 artifacts:
