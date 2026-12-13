@@ -1,0 +1,45 @@
+eling_utils.py:761] 2026-12-13 00:38:07,590 >> loading weights file /tmp/gptoss_snap/model.safetensors.index.json
+[INFO|configuration_utils.py:1154] 2026-12-13 00:38:07,591 >> Generate config GenerationConfig {
+  "eos_token_id": 200002,
+  "output_attentions": false,
+  "output_hidden_states": false,
+  "pad_token_id": 199999,
+  "use_cache": true
+}
+
+
+Loading weights:   0%|          | 0/363 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 363/363 [00:00<00:00, 8795.88it/s]
+[WARNING|loading_report.py:307] 2026-12-13 00:38:07,714 >> [1mGptOssForCausalLM LOAD REPORT[0m from: /tmp/gptoss_snap
+Key                                                   | Status     | 
+------------------------------------------------------+------------+-
+model.layers.{0...23}.mlp.experts.down_proj_blocks    | UNEXPECTED | 
+model.layers.{0...23}.mlp.experts.gate_up_proj_blocks | UNEXPECTED | 
+model.layers.{0...23}.mlp.experts.gate_up_proj_scales | UNEXPECTED | 
+model.layers.{0...23}.mlp.experts.down_proj_scales    | UNEXPECTED | 
+model.layers.{0...23}.mlp.experts.gate_up_proj        | MISSING    | 
+model.layers.{0...23}.mlp.experts.down_proj           | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+[INFO|configuration_utils.py:1108] 2026-12-13 00:38:07,715 >> loading configuration file /tmp/gptoss_snap/generation_config.json
+[INFO|configuration_utils.py:1154] 2026-12-13 00:38:07,715 >> Generate config GenerationConfig {
+  "bos_token_id": 199998,
+  "do_sample": true,
+  "eos_token_id": [
+    200002,
+    199999,
+    200012
+  ],
+  "pad_token_id": 199999
+}
+
+[INFO|configuration_utils.py:1154] 2026-12-13 00:38:07,716 >> Generate config GenerationConfig {
+  "eos_token_id": 200002,
+  "output_attentions": false,
+  "output_hidden_states": false,
+  "pad_token_id": 199999,
+  "use_cache": true
+}
+

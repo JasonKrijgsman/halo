@@ -1,0 +1,23 @@
+Halo opt-gpt-oss Benchmark Report: openai/gpt-oss-20b Native MXFP4 Lazy Weight Decode
+Hardware: NVIDIA B200 (32 vCPUs, OMP_NUM_THREADS=16)
+Base commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
+Head commit: 14002db8478d82f0bfeb6cd5ffea8365219bd214
+Model: openai/gpt-oss-20b @ 6cee5e81ee83917806bbde320786a8fb61efebee
+
+Interleaved Cold-Process Measurements (1 discarded warm-up + 3 repeats/side):
+  1. load_ep_model_lazy EP=1 (35.5957 GiB expert BF16):
+     base median = 8.9283 GiB/s (3.9869 s) | repeats = [8.9283, 8.6626, 8.9545]
+     head median = 9.9058 GiB/s (3.5934 s) | repeats = [9.6367, 10.1582, 9.9058]
+     speedup     = 1.1095x | bit_exact_verified = True (ffffffffe274f380)
+  2. load_ep_model_lazy EP=2 (17.7979 GiB expert BF16):
+     base median = 5.9029 GiB/s (3.0151 s) | repeats = [6.1074, 5.9029, 5.3173]
+     head median = 6.5710 GiB/s (2.7085 s) | repeats = [5.8969, 6.7585, 6.571]
+     speedup     = 1.1132x | bit_exact_verified = True (ffffffffe274f380)
+  3. load_ep_model_lazy EP=8 (4.4495 GiB expert BF16):
+     base median = 2.2944 GiB/s (1.9392 s) | repeats = [2.2944, 2.2343, 2.3335]
+     head median = 2.2721 GiB/s (1.9583 s) | repeats = [2.4904, 2.2721, 2.1392]
+     speedup     = 0.9903x | bit_exact_verified = True (ffffffffe274f380)
+  4. Isolated CPU Mxfp4Decode.combine (8 projections, 5.9326 GiB BF16):
+     base median = 0.1468 GiB/s (40.4134 s) | repeats = [0.1455, 0.1482, 0.1468]
+     head median = 1.2241 GiB/s (4.8465 s) | repeats = [1.2241, 1.1292, 1.2758]
+     speedup     = 8.3386x | bit_exact_verified = True (fffffffffd218ec0)
