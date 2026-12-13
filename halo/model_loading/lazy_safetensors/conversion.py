@@ -4,9 +4,17 @@ translation."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import ctypes
+import hashlib
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 import torch
@@ -181,14 +189,135 @@ def dequantizes_loop_experts(entry) -> bool:
 # The projections a native MXFP4 gpt-oss checkpoint stores as ``<proj>_blocks`` and ``<proj>_scales``.
 MXFP4_PROJECTIONS = ("gate_up_proj", "down_proj")
 
+_MXFP4_OMP_CPP = r"""
+#include <cstdint>
+#include <cstring>
+
+extern "C" void halo_mxfp4_decode_omp(
+    const uint8_t* __restrict__ blocks,
+    const uint8_t* __restrict__ scales,
+    const uint16_t* __restrict__ lut,
+    uint16_t* __restrict__ out,
+    int64_t E,
+    int64_t R,
+    int64_t G,
+    int64_t W
+) {
+    const int64_t K = G * 2 * W;
+    constexpr int64_t RT = 32;
+    constexpr int64_t WT = 16;
+
+    #pragma omp parallel for collapse(2) schedule(static)
+    for (int64_t e = 0; e < E; ++e) {
+        for (int64_t g = 0; g < G; ++g) {
+            uint16_t tile[2 * WT][RT];
+            for (int64_t r0 = 0; r0 < R; r0 += RT) {
+                const int64_t r_len = (r0 + RT <= R) ? RT : (R - r0);
+                for (int64_t w0 = 0; w0 < W; w0 += WT) {
+                    const int64_t w_len = (w0 + WT <= W) ? WT : (W - w0);
+                    for (int64_t dr = 0; dr < r_len; ++dr) {
+                        const int64_t r = r0 + dr;
+                        const uint32_t sc = scales[(e * R + r) * G + g];
+                        const uint16_t* __restrict__ lut_sc = lut + (sc << 9);
+                        const uint8_t* __restrict__ blk_ptr = blocks + (((e * R + r) * G + g) * W + w0);
+                        for (int64_t dw = 0; dw < w_len; ++dw) {
+                            const uint32_t b = blk_ptr[dw];
+                            tile[2 * dw][dr] = lut_sc[2 * b];
+                            tile[2 * dw + 1][dr] = lut_sc[2 * b + 1];
+                        }
+                    }
+                    const int64_t k_base = (g * W + w0) * 2;
+                    uint16_t* __restrict__ out_base = out + e * K * R + k_base * R + r0;
+                    for (int64_t dk = 0; dk < 2 * w_len; ++dk) {
+                        std::memcpy(out_base + dk * R, tile[dk], static_cast<size_t>(r_len) * sizeof(uint16_t));
+                    }
+                }
+            }
+        }
+    }
+}
+"""
+
+_MXFP4_LOCK = threading.Lock()
+_MXFP4_CPU_LUT: torch.Tensor | None = None
+_MXFP4_OMP_FN: Callable | None = None
+_MXFP4_OMP_PROBED = False
+
+
+def _mxfp4_pair_lut_cpu() -> torch.Tensor:
+    """Exact ``[256, 256, 2]`` bfloat16 table over all ``(e8m0_scale, packed_byte)`` pairs, built once from upstream's
+    ``convert_moe_packed_tensors`` so subnormals (code 0), infinities (code 255), and rounding bits match bit-for-bit."""
+    global _MXFP4_CPU_LUT
+    if _MXFP4_CPU_LUT is not None:
+        return _MXFP4_CPU_LUT
+    with _MXFP4_LOCK:
+        if _MXFP4_CPU_LUT is None:
+            all_bytes = torch.arange(256, dtype=torch.uint8).view(1, 1, 16, 16).expand(1, 256, 16, 16).contiguous()
+            all_scales = torch.arange(256, dtype=torch.uint8).view(1, 256, 1).expand(1, 256, 16).contiguous()
+            decoded = convert_moe_packed_tensors(all_bytes, all_scales)[0]
+            _MXFP4_CPU_LUT = decoded.transpose(0, 1).contiguous().reshape(256, 256, 2)
+    return _MXFP4_CPU_LUT
+
+
+def _mxfp4_omp_kernel() -> Callable | None:
+    """Compile and load the OpenMP cache-blocked LUT decode-and-transpose shared library in ``/tmp`` once per host."""
+    global _MXFP4_OMP_FN, _MXFP4_OMP_PROBED
+    if _MXFP4_OMP_PROBED:
+        return _MXFP4_OMP_FN
+    with _MXFP4_LOCK:
+        if _MXFP4_OMP_PROBED:
+            return _MXFP4_OMP_FN
+        _MXFP4_OMP_PROBED = True
+        cxx = shutil.which("g++") or shutil.which("c++")
+        if cxx is None:
+            return None
+        digest = hashlib.sha256(_MXFP4_OMP_CPP.encode("utf-8")).hexdigest()[:16]
+        tmp_root = Path(tempfile.gettempdir())
+        so_path = tmp_root / f"halo_mxfp4_decode_{digest}.so"
+        if not so_path.is_file():
+            pid = os.getpid()
+            src_path = tmp_root / f"halo_mxfp4_decode_{digest}_{pid}.cpp"
+            tmp_so = tmp_root / f"halo_mxfp4_decode_{digest}_{pid}.so"
+            try:
+                src_path.write_text(_MXFP4_OMP_CPP, encoding="utf-8")
+                res = subprocess.run(
+                    [cxx, "-O3", "-fopenmp", "-shared", "-fPIC", str(src_path), "-o", str(tmp_so)],
+                    capture_output=True,
+                    check=False,
+                )
+                if res.returncode == 0 and tmp_so.is_file():
+                    os.replace(tmp_so, so_path)
+            finally:
+                src_path.unlink(missing_ok=True)
+                tmp_so.unlink(missing_ok=True)
+        if not so_path.is_file():
+            return None
+        try:
+            lib = ctypes.CDLL(str(so_path))
+            fn = lib.halo_mxfp4_decode_omp
+            fn.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.c_int64,
+                ctypes.c_int64,
+                ctypes.c_int64,
+                ctypes.c_int64,
+            ]
+            fn.restype = None
+            _MXFP4_OMP_FN = fn
+        except OSError:
+            _MXFP4_OMP_FN = None
+    return _MXFP4_OMP_FN
+
 
 @dataclass(frozen=True)
 class Mxfp4Decode:
     """Fan-in of a native MXFP4 expert tensor: leads the ``<proj>_blocks`` pipeline (uint8 ``[E, R, G, 16]``), with
-    ``siblings`` its ``<proj>_scales`` key (uint8 e8m0 ``[E, R, G]``), and decodes with transformers'
+    ``siblings`` its ``<proj>_scales`` key (uint8 e8m0 ``[E, R, G]``), and decodes bit-identically to transformers'
     ``convert_moe_packed_tensors`` into gpt-oss's bf16 matmul layout ``[E, G * 32, R]``. The ranged read of the expert
-    dim stands, and it brings in the packed blocks and scales of every expert the rank owns. The decode takes one
-    expert at a time, so the unpacked values of a single expert are live at once."""
+    dim stands, and it brings in the packed blocks and scales of every expert the rank owns."""
 
     siblings: tuple[str, ...]
 
@@ -206,8 +335,29 @@ class Mxfp4Decode:
             )
         experts, rows, groups, width = blocks.shape
         out = torch.empty(experts, groups * 2 * width, rows, dtype=torch.bfloat16, device=blocks.device)
-        for e in range(experts):
-            out[e] = convert_moe_packed_tensors(blocks[e : e + 1], scales[e : e + 1])[0]
+        if out.numel() == 0:
+            return out
+        lut_cpu = _mxfp4_pair_lut_cpu()
+        omp_fn = _mxfp4_omp_kernel() if blocks.is_cpu else None
+        if omp_fn is not None:
+            blk_c = blocks.contiguous()
+            sc_c = scales.contiguous()
+            lut_i16 = lut_cpu.view(torch.int16)
+            out_i16 = out.view(torch.int16)
+            omp_fn(
+                blk_c.data_ptr(),
+                sc_c.data_ptr(),
+                lut_i16.data_ptr(),
+                out_i16.data_ptr(),
+                experts,
+                rows,
+                groups,
+                width,
+            )
+            return out
+        lut = lut_cpu if blocks.is_cpu else lut_cpu.to(blocks.device)
+        unpacked = lut[scales.to(torch.int32).unsqueeze(-1), blocks.to(torch.int32)]
+        out.copy_(unpacked.reshape(experts, rows, groups * 2 * width).transpose(1, 2))
         return out
 
 
