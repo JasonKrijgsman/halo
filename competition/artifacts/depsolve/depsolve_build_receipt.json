@@ -1,0 +1,40 @@
+{
+  "dataset": "halo_nemotron_depsolve_v1",
+  "counts": {
+    "train": 480,
+    "dev": 120,
+    "test_unseen_ecosystems": 300,
+    "test_general_regression_128": 128
+  },
+  "ecosystems": {
+    "train": [
+      "cargo_async_runtime_graph",
+      "go_mod_grpc_mesh",
+      "maven_spring_boot_bom",
+      "npm_bundler_peer_deps",
+      "pypi_ml_wheel_lock",
+      "rubygems_rails_native_ext"
+    ],
+    "dev": [
+      "composer_symfony_php_ext",
+      "nuget_dotnet_aot_graph"
+    ],
+    "test_unseen": [
+      "conda_cuda_nvshmem_stack",
+      "debian_apt_multiarch_pin"
+    ]
+  },
+  "leakage_audit": {
+    "ecosystem_overlap_train_vs_test": 0,
+    "ecosystem_overlap_dev_vs_test": 0,
+    "package_name_overlap_across_splits": 0,
+    "exact_prompt_overlap_across_splits": 0,
+    "exhaustive_csp_and_unique_muc_verified": 900
+  },
+  "sha256": {
+    "train.jsonl": "8eb74b56022b0cebe23b07ab30e834cf6324fe8bd1990902c55f4723890583ec",
+    "dev.jsonl": "c987a564ea2159eb2a356424d914fd784c2b99b8c991d0063019252d89275bbc",
+    "test_unseen_ecosystems.jsonl": "ab2f321c20221a4d2e2450179aff41012d2893b191f4c88f6f257907f13a60a7",
+    "test_general_regression_128.jsonl": "894d13d33044fc4a729bc58de7b9aa4c962d339ed77773a381b4b207422955ad"
+  }
+}

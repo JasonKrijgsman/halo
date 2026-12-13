@@ -1,0 +1,64 @@
+{
+  "protocol": "halo_nemotron_lightning_depsolve_v1",
+  "base_model": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+  "base_revision": "a9904d24bcc1d289a1950fa9d2b978c47cf903b9",
+  "trained_checkpoint": "/mnt/halo/checkpoints/nemotron_lightning_depsolve/checkpoint-75",
+  "seeds": [
+    20261212,
+    20261213,
+    20261214
+  ],
+  "sides": {
+    "base": {
+      "count": 300,
+      "ecosystems": [
+        "conda_cuda_nvshmem_stack",
+        "debian_apt_multiarch_pin"
+      ],
+      "joint_exact_depsolve_accuracy_seeds_pct": [
+        14.33,
+        11.33,
+        15.67
+      ],
+      "joint_exact_depsolve_accuracy_mean_pct": 13.78,
+      "status_macro_f1_seeds_pct": [
+        54.27,
+        56.9,
+        57.32
+      ],
+      "status_macro_f1_mean_pct": 56.16,
+      "satisfiable_exact_assignment_mean_pct": 9.55,
+      "unsat_minimal_core_exact_mean_pct": 18.0,
+      "general_regression_128_accuracy_pct": 20.31
+    },
+    "trained": {
+      "count": 300,
+      "ecosystems": [
+        "conda_cuda_nvshmem_stack",
+        "debian_apt_multiarch_pin"
+      ],
+      "joint_exact_depsolve_accuracy_seeds_pct": [
+        63.67,
+        64.67,
+        64.0
+      ],
+      "joint_exact_depsolve_accuracy_mean_pct": 64.11,
+      "status_macro_f1_seeds_pct": [
+        97.33,
+        98.0,
+        98.0
+      ],
+      "status_macro_f1_mean_pct": 97.78,
+      "satisfiable_exact_assignment_mean_pct": 46.0,
+      "unsat_minimal_core_exact_mean_pct": 82.22,
+      "general_regression_128_accuracy_pct": 17.19
+    }
+  },
+  "paired_bootstrap_trained_vs_base": {
+    "mean_diff_pp": 50.37,
+    "ci95_low_pp": 44.78,
+    "ci95_high_pp": 56.11,
+    "p_two_sided": 0.0
+  },
+  "elapsed_seconds": 538.6
+}
