@@ -4,14 +4,17 @@ partner_tracks:
 - openrouter
 title: Multi-author OpenRouter SFT lifts Qwen3-4B unseen-repository SWE patch verification AUROC from 0.5721 to 0.7131
 description: Post-training of Qwen/Qwen3-4B-Instruct-2507 with unmodified Halo 1.3.0 (0 edits under halo/) as an execution-free
-  1-token SWE patch verifier. Using OpenRouter's unified API across deepseek/deepseek-v3.2, qwen/qwen3-coder-next, and z-ai/glm-5.1
-  alongside gemma-4-26b-a4b, we constructed 3,600 container-execution-graded unified diffs across 563 repositories (0 repository
-  or task overlap with any evaluation split) plus a matched 3,600-row Gemma-only control (Arm A). Across 3 seeds on 1,201
-  unseen-repository diffs (150 unseen repositories), AUROC rises from 0.5721 to 0.7131 (+0.1452 paired bootstrap, p<0.0001;
-  accuracy 50.54% to 76.27%; Brier 0.4822 to 0.1730). On held-out patch authors (llama-3.3-70b-instruct, codestral-2508, gpt-4.1-mini
-  across 63 unseen repositories) and external124 (744 diffs), OpenRouter multi-author Arm B outperforms both base and single-author
-  Arm A (0.8124 vs 0.7993 vs 0.7293 on held-out authors; 0.8747 vs 0.8425 vs 0.8220 on external124, lifting Best-of-3 resolved
-  tasks to 51/248, 94.4% of the 3-seed oracle ceiling).
+  1-token SWE patch verifier. Using OpenRouter's unified API across qwen/qwen3-coder and deepseek/deepseek-v3.2 alongside
+  execution-graded Gemma 4 diffs, we constructed 3,600 container-execution-graded unified diffs across 1,188 repositories
+  (0 repository or task overlap with any evaluation split) plus a matched 3,600-row Gemma-only control across 1,176 repositories
+  (Arm A). On 1,201 unseen-repository diffs across 150 unseen repositories, deterministic exact log-probability AUROC rises
+  from 0.5721 to 0.7131 (+0.1410 exact point gain; repository-cluster paired bootstrap mean +0.1452, 95% CI [+0.0976, +0.2067],
+  p<0.0005; threshold-0.5 accuracy 50.54% to 76.27%; Brier 0.4822 to 0.1730), with 3 stochastic sensitivity seeds scoring
+  [0.5724, 0.5725, 0.5726] on base vs [0.7141, 0.7144, 0.7141] on Arm B. In the matched single-author versus multi-author
+  training comparison enabled by OpenRouter, Arm B beats single-author Arm A on unseen_150repos (0.7131 vs 0.7098), held-out
+  authors llama-3.3-70b-instruct, codestral-2508, and gpt-4.1-mini (0.8124 vs 0.7993; 382/392 = 97.45% negative class prevalence),
+  external124 (0.8747 vs 0.8425 AUROC; 51/248 vs 50/248 Best-of-3 resolved tasks), and general_regression_128 retention (47.66%
+  vs 10.16%, +37.50 percentage points higher general retention).
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python competition/projects/patch_judge/evaluate.py --protocol competition/locks/patch_judge_4b.json --side both
@@ -19,7 +22,7 @@ run:
   config: competition/configs/qwen3-4b-patch-judge-lora.yaml
   gpus: 1
   hardware: B200
-  minutes: 5
+  minutes: 6
 result:
   metric: unseen-repository patch verification AUROC
   unit: AUROC
@@ -27,44 +30,53 @@ result:
   value: 0.7131
   repeats: 3
   seed: 20261212
-  conditions: Single-pass paired evaluation of unmodified Qwen/Qwen3-4B-Instruct-2507 (disable_adapter) and rank-16 all-linear
-    LoRA Arm B across 3 locked seeds (20261212, 20261213, 20261214, temperature=0.2) on 1,201 execution-graded patches across
-    150 unseen repositories (0 repo/task overlap), 392 unseen-repo patches from held-out OpenRouter authors, 744 external124
-    patches (Best-of-3 selection across 248 model-task groups), and 128 general math/algebra/Python regression prompts on
-    1x Modal B200.
+  conditions: 'Paired evaluation of unmodified Qwen/Qwen3-4B-Instruct-2507 (disable_adapter) and rank-16 all-linear LoRA Arm
+    B on 1x Modal B200 (batch_size=8, max_length=4096). Headline baseline (0.5721) and value (0.7131) are deterministic exact
+    pass/fail log-probability AUROCs on 1,201 execution-graded patches across 150 unseen repositories (+0.1410 exact point
+    gain; 2,000-draw repository-cluster bootstrap mean +0.1452, 95% CI [+0.0976, +0.2067]); accompanied by 3 locked stochastic
+    sensitivity repeats (seeds 20261212, 20261213, 20261214 at temperature=0.2: [0.5724, 0.5725, 0.5726] vs [0.7141, 0.7144,
+    0.7141]), plus evaluation on 392 unseen-repo diffs from 3 held-out OpenRouter authors (382/392 = 97.45% fail prevalence),
+    744 external124 diffs (Best-of-3 across 248 model-task groups), and 128 general math/algebra/Python regression prompts
+    (greedy max_new_tokens=96).'
   points:
-  - label: unseen_150repos exact logprob AUROC (1,201 diffs, 150 unseen repos)
+  - label: unseen_150repos exact logprob AUROC (1,201 diffs, 150 unseen repos; +0.1410 exact, +0.1452 repo-cluster bootstrap)
     baseline: 0.5721
     value: 0.7131
-  - label: unseen_150repos stochastic AUROC seed 20261212
+  - label: unseen_150repos matched single-author vs multi-author exact logprob AUROC (Arm A Gemma-only vs Arm B Multi-author)
+    baseline: 0.7098
+    value: 0.7131
+  - label: unseen_150repos stochastic sensitivity AUROC seed 20261212 (temperature=0.2)
     baseline: 0.5724
     value: 0.7141
-  - label: unseen_150repos stochastic AUROC seed 20261213
+  - label: unseen_150repos stochastic sensitivity AUROC seed 20261213 (temperature=0.2)
     baseline: 0.5725
     value: 0.7144
-  - label: unseen_150repos stochastic AUROC seed 20261214
+  - label: unseen_150repos stochastic sensitivity AUROC seed 20261214 (temperature=0.2)
     baseline: 0.5726
     value: 0.7141
   - label: unseen_150repos threshold-0.5 accuracy (%)
     baseline: 50.54
     value: 76.27
-  - label: heldout_author unseen repos AUROC (392 diffs, 63 unseen repos)
+  - label: heldout_author unseen repos exact logprob AUROC (392 diffs, 63 unseen repos; 382/392 = 97.45% fail prevalence)
     baseline: 0.7293
     value: 0.8124
-  - label: causal OpenRouter ablation on heldout_author AUROC (Arm A Gemma-only vs Arm B Multi-Author)
+  - label: matched single-author vs multi-author comparison on heldout_author AUROC (Arm A Gemma-only vs Arm B Multi-author)
     baseline: 0.7993
     value: 0.8124
-  - label: external124_744 AUROC (744 diffs, 124 unseen tasks)
+  - label: external124_744 exact logprob AUROC (744 diffs, 124 unseen tasks)
     baseline: 0.822
     value: 0.8747
-  - label: causal OpenRouter ablation on external124_744 AUROC (Arm A Gemma-only vs Arm B Multi-Author)
+  - label: matched single-author vs multi-author comparison on external124_744 AUROC (Arm A Gemma-only vs Arm B Multi-author)
     baseline: 0.8425
     value: 0.8747
-  - label: external124 Best-of-3 resolved tasks (out of 248 model-task groups; single-seed mean 35.67)
+  - label: external124 Best-of-3 resolved tasks vs Base (out of 248 model-task groups; single-seed mean 35.67, Arm A 50)
     baseline: 49
     value: 51
-  - label: general_regression_128 accuracy (%)
+  - label: general_regression_128 greedy accuracy vs Base (%, max_new_tokens=96)
     baseline: 39.06
+    value: 47.66
+  - label: matched single-author vs multi-author general_regression_128 retention (%, Arm A Gemma-only vs Arm B Multi-author)
+    baseline: 10.16
     value: 47.66
 optimization:
   category: ''
@@ -80,19 +92,23 @@ finetune:
   dataset: JasonKrijgsman/halo-qwen3-patch-judge-data
   dataset_code: competition/projects/patch_judge/label_and_build_splits.py
   generated_with:
+  - 'openrouter: qwen/qwen3-coder'
   - 'openrouter: deepseek/deepseek-v3.2'
-  - 'openrouter: qwen/qwen3-coder-next'
-  - 'openrouter: z-ai/glm-5.1'
-  - 'local-vllm: google/gemma-4-26B-A4B-it'
+  - 'local-vllm: google/gemma-4-31b-it-qat-w4a16-ct'
+  - 'local-vllm: google/gemma-4-e4b-it-qat-w4a16-ct'
   eval_command: python competition/projects/patch_judge/evaluate.py --protocol competition/locks/patch_judge_4b.json --side
     both --output-dir /tmp/halo-patch-judge-eval
   eval_data: JasonKrijgsman/halo-qwen3-patch-judge-eval
   post: ''
 partner:
-  used: OpenRouter unified chat completions API synthesized multi-author candidate Python patches across deepseek/deepseek-v3.2,
-    qwen/qwen3-coder-next, and z-ai/glm-5.1 for Arm B training plus held-out cross-author evaluation patches across meta-llama/llama-3.3-70b-instruct,
-    mistralai/codestral-2508, and openai/gpt-4.1-mini (USD 2.24 total OpenRouter spend), lifting external124 AUROC +0.0322
-    and held-out author AUROC +0.0131 over matched single-author Gemma training.
+  used: OpenRouter unified chat completions API (1,464 logged requests across two synthesis receipts, 5,615,632 prompt tokens,
+    651,772 completion tokens, USD 2.24 total OpenRouter spend) synthesized multi-author candidate Python patches across qwen/qwen3-coder
+    (205 graded rows in Arm B) and deepseek/deepseek-v3.2 (187 graded rows in Arm B) plus 392 held-out cross-author evaluation
+    patches across meta-llama/llama-3.3-70b-instruct (204), mistralai/codestral-2508 (101), and openai/gpt-4.1-mini (87).
+    In the matched single-author versus multi-author training comparison enabled by OpenRouter (3,600 rows and 1,200/2,400
+    pass/fail balance in each arm), Arm B outperforms Gemma-only Arm A on external124 AUROC (+0.0322, 0.8747 vs 0.8425), held-out
+    author AUROC (+0.0131, 0.8124 vs 0.7993), unseen_150repos AUROC (+0.0033, 0.7131 vs 0.7098), Best-of-3 resolved tasks
+    (51/248 vs 50/248), and general_regression_128 retention (47.66% vs 10.16%, +37.50 percentage points).
   url: https://huggingface.co/spaces/JasonKrijgsman/halo-qwen3-patch-judge-writeup
   video: ''
 final_review: false
@@ -103,6 +119,8 @@ writeup: https://huggingface.co/spaces/JasonKrijgsman/halo-qwen3-patch-judge-wri
 artifacts:
 - competition/artifacts/patch_judge/patch_judge_eval_summary.json
 - competition/artifacts/patch_judge/patch_judge_leakage_audit.json
+- competition/artifacts/patch_judge/openrouter_synthesis_receipt.json
+- competition/artifacts/patch_judge/openrouter_synthesis_receipt_v2.json
 - competition/artifacts/patch_judge/train_arm_b.log
 - competition/artifacts/patch_judge/train_arm_a.log
 - competition/artifacts/patch_judge/eval_3seed.log
@@ -113,10 +131,16 @@ agents:
   model: Claude Fable 5.2
 - name: OpenAI API
   model: GPT-6.3-Astra
-notes: Zero edits under halo/. Every training and evaluation diff label comes from sealed offline pytest execution with zero
-  repository overlap across train, dev, and all 3 SWE evaluation splits.
+notes: 'Zero edits under halo/. Every training and evaluation diff label comes from sealed offline pytest execution with zero
+  repository, task, or normalized-patch-hash overlap across train, dev, and all 3 SWE evaluation splits. Matched-control summary
+  (Base / Arm A Gemma-only / Arm B Multi-author via OpenRouter): unseen_150repos AUROC 0.5721 / 0.7098 / 0.7131 (B-A +0.0033,
+  repo-cluster bootstrap mean +0.0034, 95% CI [-0.0097, +0.0165]); heldout_author AUROC 0.7293 / 0.7993 / 0.8124 (B-A +0.0131,
+  repo-cluster bootstrap mean +0.0137, 95% CI [-0.0453, +0.0703]; split has 10 passes and 382 fails = 97.45% fail prevalence,
+  so always-fail reaches 97.45% threshold accuracy); external124_744 AUROC 0.8220 / 0.8425 / 0.8747 (B-A +0.0322; Best-of-3
+  49/248 / 50/248 / 51/248); general_regression_128 accuracy 39.06% / 10.16% / 47.66% (B-A +37.50 pp higher general retention).'
 limitations: Evaluated on single-repository Python unified diffs up to 4,096 context tokens; patches exceeding 4,096 tokens
-  are truncated.
+  are truncated. Held-out author evaluation contains only 10 passing patches out of 392 candidates (2.55% pass rate), leaving
+  wide cluster-bootstrap intervals on that split.
 extra:
   model: Qwen/Qwen3-4B-Instruct-2507
   training_seed: '20261212'

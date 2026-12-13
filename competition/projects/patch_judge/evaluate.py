@@ -2,14 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Single-command paired evaluator for Qwen3-4B Execution-Labeled SWE Patch Judge (`ft-hf` + `openrouter`).
 
-Runs natively inside `public.ecr.aws/whitecircle/halo:blackwell-1.3.0` on 1 GPU with zero external servers or tokens.
+Runs natively inside `public.ecr.aws/whitecircle/halo:blackwell-1.3.0` on 1 GPU. Uses ambient Hugging Face cache
+or credentials when present and falls back cleanly to anonymous `token=False` downloads.
 Loads `Qwen/Qwen3-4B-Instruct-2507` once in bfloat16, evaluates the unmodified base model (via `disable_adapter()`)
-and the Halo-trained LoRA adapter across 3 locked evaluation seeds on:
-  1. `test_unseen_150repos.jsonl`: 150 unseen repositories (AUROC, Brier score, 3-seed sampled accuracy, 95% cluster CI).
-  2. `test_heldout_author_llama70b.jsonl`: unseen repositories patched by Held-Out Author 3 (`Llama-3.3-70B-Instruct`),
-     plus optional causal ablation against Arm A (`--arm-a-adapter`, Gemma-only) to test cross-author transfer.
+and the Halo-trained LoRA adapter (deterministic exact 1-token log-probability AUROC plus 3 locked stochastic seeds) on:
+  1. `test_unseen_150repos.jsonl`: 150 unseen repositories (exact-logprob AUROC, Brier score, 3-seed stochastic sensitivity, 95% cluster CI).
+  2. `test_heldout_author_llama70b.jsonl`: unseen repositories patched by held-out OpenRouter authors,
+     plus optional matched single-author versus multi-author training comparison against Arm A (`--arm-a-adapter`, Gemma-only).
   3. `test_external124_744.jsonl`: 744 agent runs across 124 unseen-repository tasks (AUROC + Best-of-3 task resolution).
-  4. `test_general_regression_128.jsonl`: 128 general math, algebra, and Python trace items verifying zero capability loss.
+  4. `test_general_regression_128.jsonl`: 128 general math, algebra, and Python trace items measuring general retention.
 """
 
 from __future__ import annotations
@@ -269,27 +270,48 @@ def load_jsonl(path: Path, limit: int | None = None) -> list[dict[str, Any]]:
     return rows[:limit] if limit else rows
 
 
+def _call_hub_with_fallback(fn: Any, *args: Any, force_anonymous: bool = False, **kwargs: Any) -> Any:
+    """Allow ambient Hugging Face cache/token when present and fall back cleanly to anonymous `token=False`."""
+    if force_anonymous:
+        return fn(*args, token=False, **kwargs)
+    try:
+        return fn(*args, token=None, **kwargs)
+    except Exception:
+        return fn(*args, token=False, **kwargs)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--protocol", type=Path, required=True)
     ap.add_argument("--side", choices=("base", "trained", "both"), default="both")
     ap.add_argument("--eval-dir", type=Path, default=None, help="Optional local eval split directory override.")
     ap.add_argument("--trained-adapter", type=str, default=None, help="Optional local or Hub LoRA checkpoint override.")
-    ap.add_argument("--arm-a-adapter", type=str, default=None, help="Optional Arm A (Gemma-only) adapter for causal ablation.")
+    ap.add_argument(
+        "--arm-a-adapter",
+        type=str,
+        default=None,
+        help="Optional Arm A (Gemma-only) adapter for matched single-author vs multi-author comparison.",
+    )
     ap.add_argument("--output-dir", type=Path, required=True)
     ap.add_argument("--limit", type=int, default=None, help="Optional per-split cap for smoke testing.")
-    ap.add_argument("--use-hf-auth", action="store_true", help="Allow ambient HF_TOKEN for private staging checks.")
+    ap.add_argument("--use-hf-auth", action="store_true", help="Allow ambient HF_TOKEN (enabled by default with anonymous fallback).")
+    ap.add_argument("--no-hf-auth", action="store_true", help="Force anonymous Hub requests with token=False.")
     args = ap.parse_args()
 
     t0 = time.monotonic()
     proto = json.loads(args.protocol.read_text(encoding="utf-8"))
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    tok_arg: bool | None = None if args.use_hf_auth else False
+    force_anon = bool(args.no_hf_auth and not args.use_hf_auth)
 
     if args.eval_dir and args.eval_dir.is_dir():
         eval_root = args.eval_dir
     else:
-        dl = snapshot_download(repo_id=proto["eval_dataset"], repo_type="dataset", token=tok_arg)
+        dl = _call_hub_with_fallback(
+            snapshot_download,
+            repo_id=proto["eval_dataset"],
+            repo_type="dataset",
+            force_anonymous=force_anon,
+        )
         eval_root = Path(dl)
 
     unseen_150 = load_jsonl(eval_root / proto["primary_split"], args.limit)
@@ -305,12 +327,13 @@ def main() -> int:
     bs = int(proto["batch_size"])
 
     print(f"Loading tokenizer and base model {base_id}...", flush=True)
-    tokenizer = AutoTokenizer.from_pretrained(base_id, token=tok_arg)
-    base_model = AutoModelForCausalLM.from_pretrained(
+    tokenizer = _call_hub_with_fallback(AutoTokenizer.from_pretrained, base_id, force_anonymous=force_anon)
+    base_model = _call_hub_with_fallback(
+        AutoModelForCausalLM.from_pretrained,
         base_id,
+        force_anonymous=force_anon,
         torch_dtype=torch.bfloat16,
         device_map="cuda",
-        token=tok_arg,
     )
     base_model.eval()
 
@@ -318,10 +341,21 @@ def main() -> int:
     has_peft = False
     if args.side in ("trained", "both"):
         print(f"Attaching trained LoRA adapter {trained_id}...", flush=True)
-        model = PeftModel.from_pretrained(base_model, trained_id, adapter_name="arm_b", token=tok_arg)
+        model = _call_hub_with_fallback(
+            PeftModel.from_pretrained,
+            base_model,
+            trained_id,
+            force_anonymous=force_anon,
+            adapter_name="arm_b",
+        )
         if args.arm_a_adapter:
             print(f"Attaching Arm A control adapter {args.arm_a_adapter}...", flush=True)
-            model.load_adapter(args.arm_a_adapter, adapter_name="arm_a", token=tok_arg)
+            _call_hub_with_fallback(
+                model.load_adapter,
+                args.arm_a_adapter,
+                force_anonymous=force_anon,
+                adapter_name="arm_a",
+            )
         model.eval()
         has_peft = True
 

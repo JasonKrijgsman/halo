@@ -1,0 +1,15 @@
+{
+  "total_jobs_attempted": 1132,
+  "valid_nonempty_diffs": 647,
+  "openrouter_calls": 1132,
+  "prompt_tokens": 4367312,
+  "completion_tokens": 481233,
+  "spent_usd": 1.671646,
+  "hard_cap_usd": 12.0,
+  "train_authors": [
+    "qwen/qwen3-coder",
+    "deepseek/deepseek-v3.2"
+  ],
+  "heldout_test_author": "meta-llama/llama-3.3-70b-instruct",
+  "elapsed_seconds": 457.9
+}
