@@ -1,0 +1,313 @@
+{
+  "schema_version": 1,
+  "benchmark": {
+    "name": "fresh300_seed20261210",
+    "protocol_lock": "competition/locks/fresh300.json",
+    "eval_hf_repo": "JasonKrijgsman/halo-gemma4-fresh300-eval",
+    "tasks_file": "tasks.jsonl",
+    "sha256_fresh300_list": "c5478b0b77d686b3c0bd2b9a7b4894a6bbdc6c54a8e55522ff7a057853a5210d",
+    "distinct_tasks": 300,
+    "distinct_unseen_repositories": 300,
+    "tasks_per_repository": 1,
+    "selection_rule": "Deterministic random.Random(20261210) draw of 300 distinct OSI-permissive Python repositories (1 lowest-ID task per repository) sharing 0 tasks, 0 repositories, and 0 5-token MinHash near-duplicates with Stage-1 SFT (746 rows), Stage-2 RL (600 situations), Practice 270, or external124.",
+    "zero_leakage_audit_artifact": "competition/artifacts/minhash_10dim_leakage_audit.json",
+    "bwrap_sandbox_parity_artifact": "competition/artifacts/g1_fresh300_bwrap_parity.json",
+    "blind_transcript_disclosure": "Aggregate outcome counts and repository-level paired differences only; zero blind raw fresh300 agent transcripts included."
+  },
+  "models": {
+    "baseline": {
+      "model_id": "google/gemma-4-26B-A4B-it",
+      "revision": "4d7ae4984b7db7de8f8457170b3f1a419ee76d52"
+    },
+    "submitted": {
+      "checkpoint_repo": "JasonKrijgsman/gemma-4-26b-a4b-halo-swe",
+      "adapter_tag": "wcmax-a6",
+      "base_model_id": "google/gemma-4-26B-A4B-it",
+      "base_model_revision": "4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+      "training_framework": "Unmodified Halo 1.3.0 (scripts/training/sft.py, base_commit b33183caa566f75af85d7d9d71b53f28ac91bd47, 0 edits under halo/)",
+      "training_recipe": "competition/configs/sft-gemma4-26b-a4b-repair-lora.yaml",
+      "training_seed": 20261019,
+      "lora_r": 16,
+      "training_lora_alpha": 32,
+      "served_lora_alpha": 6,
+      "effective_lora_scale": 0.375,
+      "target_modules": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj"
+      ]
+    }
+  },
+  "evaluation_protocol": {
+    "evaluation_seeds": [
+      20261030,
+      20261031,
+      20261101
+    ],
+    "repeats": 3,
+    "matched_episodes_per_model": 900,
+    "total_graded_episodes": 1800,
+    "duplicate_task_rows": 0,
+    "software_errors": {
+      "baseline": 0,
+      "submitted": 0,
+      "total": 0
+    },
+    "sampling_and_budget": {
+      "vllm_version": "0.32.0",
+      "precision": "bfloat16",
+      "chat_template": "competition/configs/gemma4-served-thinking.jinja",
+      "enable_thinking": true,
+      "thinking_token_budget": 1024,
+      "temperature": 0.2,
+      "top_p": 0.95,
+      "max_model_len": 32768,
+      "max_tool_calls": 20,
+      "session_timeout_seconds": 300
+    },
+    "historical_execution_host": "Local DGX Spark GB10 vLLM 0.32.0 inference endpoints paired with x86_64 sealed JUnit XML sandboxes on Kernreactor; clean-room standalone reruns execute on 1x NVIDIA B200 (~85 minutes per paired 300-task seed) via bubblewrap (bwrap).",
+    "source_run_identifiers": {
+      "20261030": {
+        "baseline": [
+          "halo-laneA-20261210/base26b-fresh300-s1-spark-1",
+          "halo-laneA-20261210/base26b-fresh300-s1-spark-2"
+        ],
+        "submitted": [
+          "halo-laneA-20261210/wcmax-a6-fresh300-s1-spark-1",
+          "halo-laneA-20261210/wcmax-a6-fresh300-s1-spark-2"
+        ]
+      },
+      "20261031": {
+        "baseline": [
+          "halo-laneA-20261210/base26b-fresh300-s2-spark-1",
+          "halo-laneA-20261210/base26b-fresh300-s2-spark-2"
+        ],
+        "submitted": [
+          "halo-laneA-20261210/wcmax-a6-fresh300-s2r-spark-1",
+          "halo-laneA-20261210/wcmax-a6-fresh300-s2r-spark-2"
+        ]
+      },
+      "20261101": {
+        "baseline": [
+          "halo-laneA-20261210/base26b-fresh300-s3-spark-1",
+          "halo-laneA-20261210/base26b-fresh300-s3-spark-2"
+        ],
+        "submitted": [
+          "halo-laneA-20261210/wcmax-a6-fresh300-s3-spark-1",
+          "halo-laneA-20261210/wcmax-a6-fresh300-s3-spark-2"
+        ]
+      }
+    }
+  },
+  "headline_three_seed_summary": {
+    "baseline_passes_per_seed": [
+      52,
+      47,
+      49
+    ],
+    "submitted_passes_per_seed": [
+      56,
+      60,
+      56
+    ],
+    "gain_tasks_per_seed": [
+      4,
+      13,
+      7
+    ],
+    "baseline_total_passes_over_900": 148,
+    "submitted_total_passes_over_900": 172,
+    "total_passes_gained_over_900": 24,
+    "baseline_mean_passes_per_300": 49.3333,
+    "submitted_mean_passes_per_300": 57.3333,
+    "mean_gain_tasks_per_300": 8.0,
+    "baseline_pass_rate_pct": 16.4444,
+    "submitted_pass_rate_pct": 19.1111,
+    "absolute_gain_percentage_points": 2.6667,
+    "relative_gain_pct": 16.2162,
+    "zero_byte_git_diffs": {
+      "baseline_per_seed": [
+        69,
+        69,
+        73
+      ],
+      "submitted_per_seed": [
+        37,
+        45,
+        48
+      ],
+      "baseline_total_over_900": 211,
+      "submitted_total_over_900": 130,
+      "baseline_mean_per_300": 70.3333,
+      "submitted_mean_per_300": 43.3333,
+      "mean_delta_per_300": -27.0,
+      "relative_change_pct": -38.3886
+    },
+    "no_patch_finished_outcomes": {
+      "baseline_per_seed": [
+        52,
+        59,
+        62
+      ],
+      "submitted_per_seed": [
+        28,
+        38,
+        41
+      ],
+      "baseline_total_over_900": 173,
+      "submitted_total_over_900": 107,
+      "baseline_mean_per_300": 57.6667,
+      "submitted_mean_per_300": 35.6667,
+      "mean_delta_per_300": -22.0,
+      "relative_change_pct": -38.1503,
+      "accounting_note": "zero_byte_git_diffs counts all episodes whose final workspace diff is 0 bytes (including time_limit and call_limit terminations without edits); no_patch counts only episodes that exited normally without editing."
+    }
+  },
+  "per_seed_paired_breakdown": [
+    {
+      "seed": 20261030,
+      "tasks": 300,
+      "baseline_passes": 52,
+      "submitted_passes": 56,
+      "gain_tasks": 4,
+      "submitted_only_wins": 13,
+      "baseline_only_wins": 9,
+      "both_pass": 43,
+      "both_fail": 235,
+      "mcnemar_exact_p_two_sided": 0.523467,
+      "baseline_outcomes": {
+        "pass": 52,
+        "failed_repair": 175,
+        "no_patch": 52,
+        "time_limit": 21,
+        "call_limit": 0,
+        "software_error": 0
+      },
+      "submitted_outcomes": {
+        "pass": 56,
+        "failed_repair": 192,
+        "no_patch": 28,
+        "time_limit": 24,
+        "call_limit": 0,
+        "software_error": 0
+      },
+      "baseline_zero_byte_diffs": 69,
+      "submitted_zero_byte_diffs": 37,
+      "baseline_runs_at_20_tool_calls": 171,
+      "submitted_runs_at_20_tool_calls": 158,
+      "baseline_mean_tool_calls": 17.287,
+      "submitted_mean_tool_calls": 17.12
+    },
+    {
+      "seed": 20261031,
+      "tasks": 300,
+      "baseline_passes": 47,
+      "submitted_passes": 60,
+      "gain_tasks": 13,
+      "submitted_only_wins": 20,
+      "baseline_only_wins": 7,
+      "both_pass": 40,
+      "both_fail": 233,
+      "mcnemar_exact_p_two_sided": 0.019157,
+      "baseline_outcomes": {
+        "pass": 47,
+        "failed_repair": 174,
+        "no_patch": 59,
+        "time_limit": 16,
+        "call_limit": 4,
+        "software_error": 0
+      },
+      "submitted_outcomes": {
+        "pass": 60,
+        "failed_repair": 182,
+        "no_patch": 38,
+        "time_limit": 19,
+        "call_limit": 1,
+        "software_error": 0
+      },
+      "baseline_zero_byte_diffs": 69,
+      "submitted_zero_byte_diffs": 45,
+      "baseline_runs_at_20_tool_calls": 168,
+      "submitted_runs_at_20_tool_calls": 149,
+      "baseline_mean_tool_calls": 17.303,
+      "submitted_mean_tool_calls": 16.86
+    },
+    {
+      "seed": 20261101,
+      "tasks": 300,
+      "baseline_passes": 49,
+      "submitted_passes": 56,
+      "gain_tasks": 7,
+      "submitted_only_wins": 16,
+      "baseline_only_wins": 9,
+      "both_pass": 40,
+      "both_fail": 235,
+      "mcnemar_exact_p_two_sided": 0.229523,
+      "baseline_outcomes": {
+        "pass": 49,
+        "failed_repair": 170,
+        "no_patch": 62,
+        "time_limit": 15,
+        "call_limit": 4,
+        "software_error": 0
+      },
+      "submitted_outcomes": {
+        "pass": 56,
+        "failed_repair": 181,
+        "no_patch": 41,
+        "time_limit": 20,
+        "call_limit": 2,
+        "software_error": 0
+      },
+      "baseline_zero_byte_diffs": 73,
+      "submitted_zero_byte_diffs": 48,
+      "baseline_runs_at_20_tool_calls": 159,
+      "submitted_runs_at_20_tool_calls": 160,
+      "baseline_mean_tool_calls": 17.247,
+      "submitted_mean_tool_calls": 17.083
+    }
+  ],
+  "statistical_inference": {
+    "primary_test_name": "Exact two-sided repository-level paired sign-flip permutation test",
+    "independent_sampling_unit": "1 distinct unseen repository (N = 300 independent repositories, 1 task per repository)",
+    "repeated_seed_treatment": "Outcomes are paired by repository and evaluation seed across the 3 paired seeds (20261030, 20261031, 20261101). Repeated evaluations are aggregated within each repository i in 1..300 as d_i = sum_{s=1..3} (I[submitted passes (i, s)] - I[baseline passes (i, s)]) in {-3, -2, -1, 0, +1, +2, +3} before performing the repository-level paired sign-flip test across the 300 independent repositories.",
+    "procedure": "exact_enumeration",
+    "ties_and_zero_differences": "253 repositories have d_i = 0 (exact tie across the 3 paired seeds) and contribute 0 under either sign flip; exact enumeration evaluates all 2^47 = 140,737,488,355,328 equiprobable sign assignments across the 47 non-zero independent repositories (40 repositories with |d_i| = 1 and 7 repositories with |d_i| = 2).",
+    "repository_net_pass_diff_histogram_3seed": {
+      "-3": 0,
+      "-2": 0,
+      "-1": 15,
+      "0": 253,
+      "+1": 25,
+      "+2": 7,
+      "+3": 0
+    },
+    "repositories_submitted_ahead": 32,
+    "repositories_baseline_ahead": 15,
+    "repositories_tied": 253,
+    "observed_sum_of_repository_diffs": 24,
+    "observed_mean_gain_per_300_repo_seed": 8.0,
+    "exact_signflip_permutation_space": 140737488355328,
+    "exact_tail_count_one_sided_ge_24": 320756269896,
+    "exact_tail_count_two_sided_abs_ge_24": 641512539792,
+    "exact_paired_signflip_p_one_sided": 0.002279,
+    "exact_paired_signflip_p_two_sided": 0.004558,
+    "secondary_repository_binomial_sign_test": {
+      "non_tied_repositories": 47,
+      "repositories_submitted_ahead": 32,
+      "repositories_baseline_ahead": 15,
+      "exact_p_one_sided": 0.009312,
+      "exact_p_two_sided": 0.018624
+    },
+    "secondary_pooled_900_task_seed_mcnemar": {
+      "paired_task_seed_runs": 900,
+      "submitted_only_passes": 49,
+      "baseline_only_passes": 25,
+      "both_pass": 123,
+      "both_fail": 703,
+      "exact_p_two_sided": 0.007084,
+      "independence_caveat": "Pooled across 3 seeds over the same 300 repositories; reported only as a secondary descriptive check alongside the primary 300-repository paired sign-flip p = 0.004558."
+    }
+  }
+}

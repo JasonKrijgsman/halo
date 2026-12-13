@@ -226,8 +226,16 @@ def reject_adk_gemma4_alias(served_model_name: str) -> None:
         )
 
 
+def _is_public_release_repo(repo_id: str) -> bool:
+    return repo_id.startswith("JasonKrijgsman/")
+
+
 def _download_public_hf_model_snapshot(repo_id: str, cache_dir: Path | None) -> Path:
-    """Download a public HuggingFace model/adapter repository using token=False into cache_dir."""
+    """Download a HuggingFace model/adapter repository into cache_dir.
+
+    Released public artifacts (`JasonKrijgsman/*`) try `token=False` first and fall back to ambient
+    HF credentials only if gated/private; upstream models try local cache, then ambient token, then `token=False`.
+    """
     base_cache = reject_inside_repo(cache_dir) if cache_dir is not None else (Path(tempfile.gettempdir()) / "halo_external124_eval_bundle")
     target_dir = base_cache / "models" / repo_id.replace("/", "__")
     if (target_dir / "adapter_config.json").is_file() or (target_dir / "config.json").is_file():
@@ -236,12 +244,40 @@ def _download_public_hf_model_snapshot(repo_id: str, cache_dir: Path | None) -> 
     try:
         from huggingface_hub import snapshot_download  # type: ignore  # noqa: PLC0415
 
-        snapshot_download(
-            repo_id=repo_id,
-            repo_type="model",
-            local_dir=str(target_dir),
-            token=False,
-        )
+        if _is_public_release_repo(repo_id):
+            try:
+                snapshot_download(
+                    repo_id=repo_id,
+                    repo_type="model",
+                    local_dir=str(target_dir),
+                    token=False,
+                )
+            except TypeError:
+                raise
+            except Exception:
+                snapshot_download(
+                    repo_id=repo_id,
+                    repo_type="model",
+                    local_dir=str(target_dir),
+                    token=None,
+                )
+        else:
+            for attempt_kwargs in (
+                {"local_files_only": True},
+                {"token": None},
+                {"token": False},
+            ):
+                try:
+                    snapshot_download(
+                        repo_id=repo_id,
+                        repo_type="model",
+                        local_dir=str(target_dir),
+                        **attempt_kwargs,
+                    )
+                    break
+                except Exception as exc:
+                    if attempt_kwargs == {"token": False}:
+                        raise exc
     except ImportError:
         api_url = f"https://huggingface.co/api/models/{repo_id}/tree/main?recursive=true"
         req = urllib.request.Request(api_url, headers={"User-Agent": "HaloExternal124Eval/1.0"})
@@ -262,12 +298,40 @@ def _download_public_hf_model_snapshot(repo_id: str, cache_dir: Path | None) -> 
     return target_dir
 
 
+def probe_upstream_base_model_access(model_id: str, revision: str | None = None) -> str:
+    """Determine whether upstream `model_id` resolves via local cache, ambient HF token, or anonymous `token=False`."""
+    if Path(model_id).exists():
+        return "local_path"
+    try:
+        from huggingface_hub import hf_hub_download  # type: ignore  # noqa: PLC0415
+    except ImportError:
+        return "ambient_or_default"
+
+    try:
+        hf_hub_download(repo_id=model_id, filename="config.json", revision=revision, local_files_only=True)
+        return "local_cache"
+    except Exception:
+        pass
+
+    try:
+        hf_hub_download(repo_id=model_id, filename="config.json", revision=revision, token=None)
+        return "ambient_or_default"
+    except Exception:
+        pass
+
+    try:
+        hf_hub_download(repo_id=model_id, filename="config.json", revision=revision, token=False)
+        return "anonymous_token_false"
+    except Exception:
+        return "ambient_or_default"
+
+
 def resolve_model_and_adapter(
     model: str,
     adapter: str | None,
     cache_dir: Path | None = None,
 ) -> tuple[str, str | None]:
-    """Resolve `(base_model, adapter_dir_or_none)` with token=False support when `--model` or `--adapter` is a PEFT repo."""
+    """Resolve `(base_model, adapter_dir_or_none)` when `--model` or `--adapter` is a base model or PEFT repo."""
     if adapter:
         adapter_path = Path(adapter)
         if adapter_path.is_dir():
@@ -285,8 +349,8 @@ def resolve_model_and_adapter(
             return base_id, str(model_path.resolve())
         return str(model_path.resolve()), None
 
-    if model != BASE_MODEL_ID and "/" in model:
-        # Check anonymously (token=False) if the Hub model ID is a PEFT LoRA adapter repo
+    if model != BASE_MODEL_ID and not model.startswith("google/") and "/" in model:
+        # Check anonymously (token=False) first if the Hub model ID is a public PEFT LoRA adapter repo
         is_peft_repo = False
         try:
             from huggingface_hub import hf_hub_download  # type: ignore  # noqa: PLC0415
@@ -294,13 +358,25 @@ def resolve_model_and_adapter(
             base_cache = reject_inside_repo(cache_dir) if cache_dir is not None else (Path(tempfile.gettempdir()) / "halo_external124_eval_bundle")
             probe_dir = base_cache / "models" / model.replace("/", "__")
             probe_dir.mkdir(parents=True, exist_ok=True)
-            hf_hub_download(
-                repo_id=model,
-                filename="adapter_config.json",
-                repo_type="model",
-                local_dir=str(probe_dir),
-                token=False,
-            )
+            try:
+                hf_hub_download(
+                    repo_id=model,
+                    filename="adapter_config.json",
+                    repo_type="model",
+                    local_dir=str(probe_dir),
+                    token=False,
+                )
+            except TypeError:
+                raise
+            except Exception:
+                if os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN"):
+                    hf_hub_download(
+                        repo_id=model,
+                        filename="adapter_config.json",
+                        repo_type="model",
+                        local_dir=str(probe_dir),
+                        token=None,
+                    )
             is_peft_repo = (probe_dir / "adapter_config.json").is_file()
         except ImportError:
             probe_url = f"https://huggingface.co/{model}/resolve/main/adapter_config.json"
@@ -331,6 +407,8 @@ def start_local_vllm(
 ) -> tuple[subprocess.Popen, str]:
     """Start a local vLLM server for single-node judge execution when --base-url is omitted."""
     resolved_model, resolved_adapter = resolve_model_and_adapter(model, adapter, cache_dir=cache_dir)
+    base_rev = BASE_MODEL_REVISION if resolved_model == BASE_MODEL_ID else None
+    access_mode = probe_upstream_base_model_access(resolved_model, revision=base_rev)
     served_name = "candidate" if resolved_adapter else "gemma-4-26b-a4b"
     cmd = [
         "vllm",
@@ -363,8 +441,8 @@ def start_local_vllm(
         "--chat-template",
         str(CHAT_TEMPLATE_PATH),
     ]
-    if resolved_model == BASE_MODEL_ID:
-        cmd.extend(["--revision", BASE_MODEL_REVISION])
+    if base_rev is not None:
+        cmd.extend(["--revision", base_rev])
     if resolved_adapter:
         cmd.extend(["--enable-lora", "--max-lora-rank", "32", "--lora-modules", f"candidate={resolved_adapter}"])
 
@@ -372,9 +450,18 @@ def start_local_vllm(
     env["HF_HUB_DISABLE_TELEMETRY"] = "1"
     env["VLLM_SERVER_DEV_MODE"] = "0"
     env["VLLM_ENFORCE_STRICT_TOOL_CALLING"] = "0"
+    if access_mode == "anonymous_token_false":
+        env.pop("HF_TOKEN", None)
+        env.pop("HUGGING_FACE_HUB_TOKEN", None)
+        env["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
     if cache_dir is not None:
         safe_cache = reject_inside_repo(cache_dir)
-        env.setdefault("HF_HOME", str(safe_cache / "hf_home"))
+        default_hf_dir = Path.home() / ".cache" / "huggingface"
+        default_token = default_hf_dir / "token"
+        if access_mode != "anonymous_token_false" and default_token.is_file():
+            env.setdefault("HF_TOKEN_PATH", str(default_token))
+        if access_mode != "local_cache" and "HF_HUB_CACHE" not in env and not (default_hf_dir / "hub").is_dir():
+            env.setdefault("HF_HOME", str(safe_cache / "hf_home"))
 
     log_handle = log_path.open("w", encoding="utf-8")
     proc = subprocess.Popen(cmd, stdout=log_handle, stderr=subprocess.STDOUT, env=env, start_new_session=True)
@@ -603,6 +690,7 @@ def run_single_task_swegemma(
         "KAGGLE_SANDBOX_DIR", "LITELLM_API_BASE", "LITELLM_API_KEY",
         "LOCAL_INFERENCE_URL", "LOCAL_API_KEY", "OPENAI_BASE_URL",
         "OPENAI_API_KEY", "GEMMA_HELDOUT_TEACHER_MODE",
+        "HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HF_TOKEN_PATH", "WHITECIRCLE_API_KEY",
     }
     env = {k: v for k, v in os.environ.items() if k not in drop_keys}
     env.update(

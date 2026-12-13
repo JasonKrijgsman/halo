@@ -561,12 +561,22 @@ def ensure_public_eval_bundle(
     try:
         from huggingface_hub import snapshot_download  # type: ignore  # noqa: PLC0415
 
-        snapshot_download(
-            repo_id=eval_hf_repo,
-            repo_type="dataset",
-            local_dir=str(repo_cache),
-            token=False,
-        )
+        try:
+            snapshot_download(
+                repo_id=eval_hf_repo,
+                repo_type="dataset",
+                local_dir=str(repo_cache),
+                token=False,
+            )
+        except TypeError:
+            raise
+        except Exception:
+            snapshot_download(
+                repo_id=eval_hf_repo,
+                repo_type="dataset",
+                local_dir=str(repo_cache),
+                token=None,
+            )
     except ImportError:
         api_url = f"https://huggingface.co/api/datasets/{eval_hf_repo}/tree/main?recursive=true"
         req = urllib.request.Request(api_url, headers={"User-Agent": "HaloStandaloneEval/1.0"})

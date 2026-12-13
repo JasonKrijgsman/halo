@@ -4,19 +4,19 @@ partner_tracks:
 - white-circle
 - modal
 - lovable
-title: White-Circle-policed surgical edit-span SFT lifts Gemma 4 26B-A4B unseen-repository bug repair on blind fresh300
-description: 'Post-training of google/gemma-4-26B-A4B-it on unmodified Halo 1.3.0 (0 edits under halo/) for repository-level
-  Python bug repair. Submitted final model wcmax-a6 trains a rank-16 attention LoRA via Halo scripts/training/sft.py exclusively
-  on edit_file tool-call spans across 746 White-Circle-policed open-weight fixes (493 repositories, 0 evaluation overlap verified
-  by 10-dimension exact and 5-token MinHash audit), served at lora_alpha=6. Across 3 paired seeds on blind fresh300 (300 unseen
-  repositories, 1 task per repository), resolution rises from 49.33 to 57.33 out of 300 (+8.00 tasks/seed, +16.22%, exact
-  paired sign-flip p=0.00456, pooled 900 McNemar p=0.00708) while zero-byte git diffs drop 38.39% (70.33 to 43.33/seed; no_patch
-  outcomes 57.67 to 35.67/seed), replicating on two-seed Practice 270 (100.0 to 117.0/270, p=0.00319) and external124 (17.00
-  to 18.67/124). Controlled Experiment 2 evaluates Stage-2 Policed OfflineGRPO (loss_type=dapo, advantage_method=quantile_norm
-  enforcing our closed-form #(-0.5)<=#(+1.0) sign-inversion guard) across 4,608 Modal B200 3-call branches (+33 passes p=0.0186,
-  -33.3% no-edit p=0.00031, tying parent 121 vs 120/270 on full episodes while cutting 20-call exhaustions by 27). Controlled
-  Experiment 3 trains a Docker-free 1-token Gemma Patch Judge lifting unseen-repository patch verification AUROC from 0.5486
-  to 0.7782 (200 unseen repos) and 0.7017 to 0.8816 (external124, 26.00/124 Best-of-3).'
+title: 'Gemma 4 Learns When to Edit: 8 More Resolved Tasks per 300 Unseen Repositories'
+description: >-
+  Gemma 4 26B-A4B frequently located relevant repository code without making a
+  repair. Using unmodified Halo 1.3.0 (zero edits under halo/), we post-trained
+  a rank-16 attention LoRA exclusively on verified edit_file tool-call spans
+  from 746 White-Circle-screened open-weight fixes across 493 repositories,
+  served at lora_alpha=6. Across three paired seeds on 300 unseen Python
+  repositories (fresh300), mean resolved tasks rose from 49.33 to 57.33 per
+  300-task run (+8.00 tasks, +2.67 percentage points, +16.22% relative,
+  repository-level paired sign-flip p=0.00456), while zero-byte diffs fell from
+  70.33 to 43.33. Gains replicated on Practice 270 (100.0 to 117.0). Controlled
+  White-Circle-scored OfflineGRPO improved short-horizon 3-call passes without
+  a full-episode gain.
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python competition/eval_gemma4_fresh300.py --protocol competition/locks/fresh300.json --side both --sandbox auto
@@ -34,13 +34,16 @@ result:
   seed: 20261030
   conditions: '300 unseen-repository Python SWE tasks (fresh300_seed20261210, 1 task per repository across 300 distinct OSI-permissive
     repositories, 0 task/repo/MinHash overlap with SFT, RL, Practice 270, or external124), 3 paired evaluation seeds (20261030:
-    52->56, 20261031: 47->60, 20261101: 49->56; 0/1,800 software errors; exact paired sign-flip p=0.00456, pooled 900 McNemar
-    p=0.00708). Historical inference served google/gemma-4-26B-A4B-it (rev 4d7ae4984b7db7de8f8457170b3f1a419ee76d52) and wcmax-a6
-    via vLLM 0.32.0 (bfloat16, gemma4-served-thinking.jinja, enable_thinking=true, thinking_token_budget=1024, temperature=0.2,
-    top_p=0.95, max_model_len=32768, max_tool_calls=20, 5-minute session cap) on local DGX Spark GB10 endpoints paired against
-    x86_64 sealed JUnit XML sandboxes on Kernreactor; external124, GSM8K, CodeContests, Stage-1 SFT, Stage-2 OfflineGRPO,
-    and Stage-3 Patch Judge ran on 1x Modal B200. Clean-room judge reruns execute keyless (token=False) via bubblewrap (bwrap)
-    with bundled offline cp312 and cp313 x86_64 wheels.'
+    52->56, 20261031: 47->60, 20261101: 49->56; 148/900=16.44% to 172/900=19.11%, +2.67 percentage points, +16.22% relative;
+    0/1,800 software errors; exact two-sided repository-level paired sign-flip p=0.00456 across the 300 independent repositories
+    after aggregating the 3 paired seeds per repository with 32 ahead, 15 behind, and 253 tied; secondary pooled 900 task-seed
+    McNemar p=0.00708). Historical inference served google/gemma-4-26B-A4B-it (rev 4d7ae4984b7db7de8f8457170b3f1a419ee76d52)
+    and wcmax-a6 via vLLM 0.32.0 (bfloat16, gemma4-served-thinking.jinja, enable_thinking=true, thinking_token_budget=1024,
+    temperature=0.2, top_p=0.95, max_model_len=32768, max_tool_calls=20, 5-minute session cap) on local DGX Spark GB10 endpoints
+    paired against x86_64 sealed JUnit XML sandboxes on Kernreactor; external124, GSM8K, CodeContests, Stage-1 SFT, Stage-2
+    OfflineGRPO, and Stage-3 Patch Judge ran on 1x Modal B200. Standalone B200 reruns (~85 minutes per paired 300-task seed)
+    execute via bubblewrap (bwrap) with bundled offline cp312 and cp313 x86_64 wheels, resolving upstream base weights from
+    local HF cache or ambient HF_TOKEN with token=False fallback while stripping all credentials from task sandboxes.'
   points:
   - label: fresh300 unseen repos (300 tasks, seed 20261030)
     baseline: 52
@@ -60,7 +63,7 @@ result:
   - label: Practice 270 Run 2 (seed 20261031)
     baseline: 104
     value: 114
-  - label: external124 dev set (3-seed mean, seeds 20261030-20261101)
+  - label: external124 secondary dev set (3-seed mean, seeds 20261030-20261101)
     baseline: 17.0
     value: 18.67
   - label: Controlled Exp 2 Policed OfflineGRPO v8-stepb-pol-a32 vs parent on Step C 3-call passes (out of 960)
@@ -102,14 +105,16 @@ finetune:
   eval_data: JasonKrijgsman/halo-gemma4-fresh300-eval
   post: ''
 partner:
-  used: White Circle (Halo WhiteCircleScorer view=full across 7 SWE integrity, security, and code-quality policies across
-    12,514 completed checks with 0 quota errors included in verdict denominators, filtering Stage-1 SFT to 746 zero-flag fixes
-    and rescuing degenerate all-pass OfflineGRPO groups); Modal (Serverless B200 GPUs + Volume v2 running unmodified Halo
-    SFT and OfflineGRPO, 5-model Multi-LoRA 4,608-branch burst rollouts at 1,968 tok/s after 10s Prometheus concurrency diagnosis
-    for USD 9.45, co-served 1-token Patch Judge SFT + 4,554-prompt evaluation for USD 4.14, and unseen-repo + GSM8K/CodeContests
-    evaluations); Lovable (public sign-in-free standalone writeup and interactive SWE workbench featuring 3-episode 'Same
-    Bug, Two Models' trace replay, 40-patch balanced 'Beat the Gemma Patch Judge' challenge, 12,514-check White Circle policy
-    explorer, quantile_norm simulator, and Modal B200 telemetry).
+  used: 'White Circle (Halo WhiteCircleScorer view=full across 7 SWE integrity, security, and code-quality policies over 12,514
+    completed trajectory checks, excluding 192 Step C unpol_a32 quota-cap failures from verdict denominators: 1,918 Stage-1
+    full-episode checks filtering SFT to 746 zero-flag fixes, plus 10,596 Stage-2 3-call RL trajectory checks shaping OfflineGRPO
+    rewards under our #(-0.5)<=#(+1.0) quantile_norm guard and rescuing 28 all-pass/all-hit 8/8 training groups); Modal (Serverless
+    B200 GPUs and Volume v2 running unmodified Halo 1.3.0 SFT and OfflineGRPO, 5-model Multi-LoRA rollouts across 4,608 branches
+    at 1,968 tok/s documented at USD 9.45, co-served 1-token Patch Judge SFT + 4,554-prompt evaluation documented at USD 4.14,
+    and external124 + GSM8K/CodeContests evaluations); Lovable (interactive SWE research workbench featuring 3-episode paired
+    trace replay, 40-patch balanced Patch Judge challenge, 12,514-check White Circle policy explorer, quantile_norm simulator,
+    and Modal B200 telemetry; staged on Hugging Face Spaces while final_review is false, to be updated with the live *.lovable.app
+    deployment URL and verified Lovable credit count upon tonight''s public release).'
   url: https://huggingface.co/spaces/JasonKrijgsman/halo-gemma4-swe-writeup
   video: ''
 final_review: false
@@ -118,6 +123,8 @@ trajectories:
 builds_on: []
 writeup: https://huggingface.co/spaces/JasonKrijgsman/halo-gemma4-swe-writeup
 artifacts:
+- competition/artifacts/fresh300/primary_statistical_summary.json
+- competition/artifacts/white_circle/rl_trajectory_intervention_summary.json
 - competition/artifacts/minhash_10dim_leakage_audit.json
 - competition/artifacts/g1_fresh300_bwrap_parity.json
 - competition/artifacts/g1_external124_bwrap_parity.json
@@ -129,19 +136,27 @@ agents:
   model: Claude Fable 5.2
 - name: OpenAI API
   model: GPT-6.3-Astra
-notes: 'Zero modifications under halo/ (git diff halo/ is empty against base_commit b33183caa566f75af85d7d9d71b53f28ac91bd47).
-  Zero closed-model traces used anywhere in SFT, GRPO, or Patch Judge datasets. SFT training seed is 20261019; evaluation
-  seeds are 20261030, 20261031, 20261101. Empty-patch accounting on fresh300: zero-byte git diffs dropped from 70.33 to 43.33
-  per 300-task seed (-38.39%), while outcome==''no_patch'' episodes dropped from 57.67 to 35.67 per seed because timed-out
-  sessions can also leave zero diff bytes. Per organizer guidance (konstantin@whitecircle.ai, 12 Dec 2026), White Circle tables
-  report only the 12,514 completed checks (768 completed checks on Step C unpol_a32, excluding 192 quota-cap errors from verdict
-  counts), and standalone evaluation defaults to keyless bubblewrap (bwrap) with offline cp312 and cp313 x86_64 wheels rather
-  than relying on a Docker daemon.'
+notes: 'Zero modifications under halo/ (git diff halo/ is empty against base_commit b33183caa566f75af85d7d9d71b53f28ac91bd47)
+  and zero closed-model traces in SFT, GRPO, or Patch Judge datasets. SFT training seed is 20261019; evaluation seeds are
+  20261030, 20261031, 20261101. Serving export transformation (lora_alpha=6): finetune.command trains rank-16 attention LoRA
+  at lora_alpha=32 for 186 steps, and the submitted checkpoint JasonKrijgsman/gemma-4-26b-a4b-halo-swe ships those exact weights
+  with lora_alpha set to 6 in adapter_config.json (effective scale 6/16=0.375, reproducible via competition/modal_stage1_sft.py:_export_scaled_variants
+  or updating lora_alpha to 6 in /tmp/halo-wcmax-a6/adapter_config.json). Runtime accounting (run.minutes=85): one invocation
+  of run.command co-serves base and wcmax-a6 on default seed 20261030 (600 episodes) in ~85 minutes on 1x B200; running all
+  3 paired seeds (--seed 20261030, 20261031, 20261101; 1,800 episodes) takes ~255 minutes. Model access & isolation: released
+  adapter and eval bundles fetch with token=False (ambient-token fallback if gated), upstream google/gemma-4-26B-A4B-it (rev
+  4d7ae4984b7db7de8f8457170b3f1a419ee76d52) resolves from local HF cache or ambient HF_TOKEN before falling back to token=False,
+  and task sandboxes run offline via bwrap --clearenv --unshare-net with zero credentials. Empty-patch accounting on fresh300:
+  zero-byte git diffs dropped from 70.33 to 43.33 per 300-task seed (-38.39%), while outcome==''no_patch'' episodes dropped
+  from 57.67 to 35.67 per seed because timed-out sessions can also leave zero diff bytes. Per organizer guidance (konstantin@whitecircle.ai,
+  12 Dec 2026), White Circle summaries report only the 12,514 completed checks (768 completed checks on Step C unpol_a32,
+  excluding 192 quota-cap errors from verdict denominators).'
 limitations: Evaluated on single-repository Python bug-fix and feature tasks with offline pytest suites under a 20-tool-call,
   5-minute session budget (max_model_len=32768); multi-language native toolchains and network-dependent services are out of
   scope. Improvements act primarily by converting indecisive no-patch read-loops into verified edits; Controlled Experiment
   2 short-rollout OfflineGRPO gains (+3.44 pp passes, -33.3% no-edit) reduced 20-call exhaustions (-27) while tying parent
-  task success (121 vs 120) on full 270-task episodes due to the verification gap demonstrated in Controlled Experiment 3.
+  task success (121 vs 120) on full 270-task episodes, consistent with the patch-verification bottleneck examined in Controlled
+  Experiment 3.
 extra:
   model: google/gemma-4-26B-A4B-it
   training_seed: '20261019'

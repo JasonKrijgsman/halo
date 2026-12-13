@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Single-command paired evaluation harness for Gemma 4 26B-A4B on blind `fresh300` (`ft-gemma`).
 
-Scores both the base model (`google/gemma-4-26B-A4B-it`) and the submitted checkpoint
-(`JasonKrijgsman/gemma-4-26b-a4b-halo-swe`, `wcmax-a6`) in one command from a clean checkout,
-using keyless `token=False` Hugging Face fetching and `bwrap` (`bubblewrap`) sandboxes by default
-(zero Docker requirement on the judging node, zero pip installs, outputs outside repository tree).
+Scores both the base model (`google/gemma-4-26B-A4B-it`, revision `4d7ae4984b7db7de8f8457170b3f1a419ee76d52`)
+and the submitted checkpoint (`JasonKrijgsman/gemma-4-26b-a4b-halo-swe`, `wcmax-a6`, served at `lora_alpha=6`)
+for one paired 300-task seed per invocation (~85 minutes on 1x B200; pass `--seed 20261030`, `20261031`,
+`20261101` to run all 3 paired seeds). Public evaluation bundles and PEFT adapters fetch with `token=False`
+(falling back to ambient HF credentials if gated), upstream base weights resolve from local HF cache or
+ambient HF token before falling back to `token=False`, and `bwrap` (`bubblewrap`) task sandboxes execute
+offline with `--clearenv` (zero Docker requirement, zero credentials inside task sandboxes).
 
 Example (`finetune.eval_command` / `run.command`):
     python competition/eval_gemma4_fresh300.py \

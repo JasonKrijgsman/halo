@@ -363,3 +363,46 @@ def test_main_end_to_end_judge_flow_without_local_gemma_agent(
     assert summary["runs_without_patch"] == 1
     assert summary["runs_at_20_tool_calls"] == 1
     assert summary["software_errors"] == 0
+
+
+def test_probe_upstream_base_model_access_hierarchy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Upstream base-model loading prefers local cache, then ambient token, then anonymous token=False."""
+    seen: list[dict[str, Any]] = []
+
+    def fake_dl_cached(*, repo_id: str, filename: str, revision: str | None = None, **kw: Any) -> str:
+        seen.append(kw)
+        if kw.get("local_files_only") is True:
+            return "/cached/config.json"
+        raise RuntimeError("unexpected network call")
+
+    fake_hf = types.ModuleType("huggingface_hub")
+    fake_hf.hf_hub_download = fake_dl_cached  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "huggingface_hub", fake_hf)
+    assert eval_harness.probe_upstream_base_model_access("google/gemma-4-26B-A4B-it", "4d7ae498") == "local_cache"
+    assert seen == [{"local_files_only": True}]
+
+    seen.clear()
+
+    def fake_dl_ambient(*, repo_id: str, filename: str, revision: str | None = None, **kw: Any) -> str:
+        seen.append(kw)
+        if kw.get("local_files_only") is True:
+            raise FileNotFoundError("not cached")
+        if "token" in kw and kw["token"] is None:
+            return "/ambient/config.json"
+        raise RuntimeError("gated without token")
+
+    fake_hf.hf_hub_download = fake_dl_ambient  # type: ignore[attr-defined]
+    assert eval_harness.probe_upstream_base_model_access("google/gemma-4-26B-A4B-it", "4d7ae498") == "ambient_or_default"
+    assert seen == [{"local_files_only": True}, {"token": None}]
+
+    seen.clear()
+
+    def fake_dl_anon(*, repo_id: str, filename: str, revision: str | None = None, **kw: Any) -> str:
+        seen.append(kw)
+        if kw.get("token") is False:
+            return "/anon/config.json"
+        raise RuntimeError("stale token or cache miss")
+
+    fake_hf.hf_hub_download = fake_dl_anon  # type: ignore[attr-defined]
+    assert eval_harness.probe_upstream_base_model_access("google/gemma-4-26B-A4B-it", "4d7ae498") == "anonymous_token_false"
+    assert seen == [{"local_files_only": True}, {"token": None}, {"token": False}]

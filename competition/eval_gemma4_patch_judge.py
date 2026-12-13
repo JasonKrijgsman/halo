@@ -165,6 +165,19 @@ def score_via_vllm(
     return [r for r in results if r is not None]
 
 
+def _from_pretrained_with_fallback(loader: Any, model_id: str, **kwargs: Any) -> Any:
+    """Load HF artifacts preferring local cache, then ambient HF token, then anonymous `token=False`."""
+    if Path(model_id).exists() or "local_files_only" in kwargs or "token" in kwargs:
+        return loader(model_id, **kwargs)
+    for extra in ({"local_files_only": True}, {"token": None}, {"token": False}):
+        try:
+            return loader(model_id, **kwargs, **extra)
+        except Exception as exc:
+            if extra == {"token": False}:
+                raise exc
+    return loader(model_id, **kwargs)
+
+
 def score_via_transformers(
     rows: list[dict[str, Any]],
     model_name_or_path: str,
@@ -185,23 +198,25 @@ def score_via_transformers(
         resolved_adapter = model_name_or_path
 
     rev = revision or (BASE_MODEL_REVISION if resolved_base == BASE_MODEL_ID else None)
-    tok = AutoTokenizer.from_pretrained(resolved_base, revision=rev)
-    cfg = AutoConfig.from_pretrained(resolved_base, revision=rev)
+    tok = _from_pretrained_with_fallback(AutoTokenizer.from_pretrained, resolved_base, revision=rev)
+    cfg = _from_pretrained_with_fallback(AutoConfig.from_pretrained, resolved_base, revision=rev)
 
     # Gemma 4 checkpoints load via AutoModelForImageTextToText or AutoModelForCausalLM depending on transformers version
     try:
         from transformers import AutoModelForImageTextToText
-        model = AutoModelForImageTextToText.from_pretrained(
+        model = _from_pretrained_with_fallback(
+            AutoModelForImageTextToText.from_pretrained,
             resolved_base,
             revision=rev,
             torch_dtype=torch.bfloat16,
             device_map="cuda",
         )
     except Exception:
-        model = AutoModelForCausalLM.from_pretrained(
+        model = _from_pretrained_with_fallback(
+            AutoModelForCausalLM.from_pretrained,
             resolved_base,
             revision=rev,
-             config=cfg,
+            config=cfg,
             torch_dtype=torch.bfloat16,
             device_map="cuda",
         )

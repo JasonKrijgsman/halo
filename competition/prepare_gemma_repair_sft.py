@@ -281,11 +281,24 @@ def _build_arrow_split(rows: list[dict[str, Any]]) -> Dataset:
     )
 
 
+def _from_pretrained_with_fallback(loader: Any, source: str, local_only: bool) -> Any:
+    """Load HF config/tokenizer preferring local cache, then ambient HF token, then anonymous `token=False`."""
+    if local_only or Path(source).exists():
+        return loader(source, local_files_only=local_only)
+    for kwargs in ({"local_files_only": True}, {"token": None}, {"token": False}):
+        try:
+            return loader(source, **kwargs)
+        except Exception as exc:
+            if kwargs == {"token": False}:
+                raise exc
+    return loader(source)
+
+
 def _load_model_artifacts(model_name_or_path: str, model_artifacts_dir: str | None) -> tuple[Any, Any, Any]:
     source = model_artifacts_dir or model_name_or_path
     local_only = model_artifacts_dir is not None
-    tokenizer = AutoTokenizer.from_pretrained(source, local_files_only=local_only)
-    hf_config = AutoConfig.from_pretrained(source, local_files_only=local_only)
+    tokenizer = _from_pretrained_with_fallback(AutoTokenizer.from_pretrained, source, local_only=local_only)
+    hf_config = _from_pretrained_with_fallback(AutoConfig.from_pretrained, source, local_only=local_only)
     generation_config = find_generation_config(source)
     return tokenizer, hf_config, generation_config
 
