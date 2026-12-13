@@ -1,0 +1,165 @@
+| 525/1115 [01:59<01:55,  5.10it/s]
+Loading weights:  47%|████▋     | 526/1115 [02:01<02:19,  4.23it/s]
+Loading weights:  50%|█████     | 559/1115 [02:06<01:49,  5.10it/s]
+Loading weights:  50%|█████     | 560/1115 [02:08<02:10,  4.24it/s]
+Loading weights:  52%|█████▏    | 581/1115 [02:13<02:04,  4.30it/s]
+Loading weights:  52%|█████▏    | 582/1115 [02:15<02:27,  3.62it/s]
+Loading weights:  54%|█████▍    | 601/1115 [02:20<02:18,  3.70it/s]
+Loading weights:  54%|█████▍    | 602/1115 [02:22<02:45,  3.10it/s]
+Loading weights:  56%|█████▌    | 621/1115 [02:25<02:00,  4.11it/s]
+Loading weights:  56%|█████▌    | 622/1115 [02:26<02:08,  3.83it/s]
+Loading weights:  57%|█████▋    | 641/1115 [02:28<01:34,  5.00it/s]
+Loading weights:  58%|█████▊    | 642/1115 [02:29<01:44,  4.52it/s]
+Loading weights:  59%|█████▉    | 661/1115 [02:32<01:24,  5.40it/s]
+Loading weights:  59%|█████▉    | 662/1115 [02:33<01:34,  4.81it/s]
+Loading weights:  61%|██████▏   | 683/1115 [02:35<01:12,  5.97it/s]
+Loading weights:  61%|██████▏   | 684/1115 [02:36<01:22,  5.25it/s]
+Loading weights: 100%|██████████| 1115/1115 [02:36<00:00,  7.12it/s]
+[INFO|configuration_utils.py:1108] 2026-12-13 03:18:20,543 >> loading configuration file /base_model/generation_config.json
+[INFO|configuration_utils.py:1154] 2026-12-13 03:18:20,543 >> Generate config GenerationConfig {
+  "do_sample": true,
+  "eos_token_id": 200006,
+  "pad_token_id": 199999,
+  "temperature": 1.0
+}
+
+Attaching trained TraceCheck LoRA adapter /ckpt...
+PCIe expert streamer active: 5 looped layers resident on GPU, 16/19 streamed layers pinned (15.69/31.82 GiB VRAM free).
+Evaluating side=base on unseen protocols + 128 regression items...
+  [seed=20261212 batch=1/12] n=25 dt=173.1s free_vram=15.46GiB
+  [seed=20261212 batch=2/12] n=25 dt=169.7s free_vram=15.46GiB
+  [seed=20261212 batch=3/12] n=25 dt=171.0s free_vram=15.46GiB
+  [seed=20261212 batch=4/12] n=25 dt=158.1s free_vram=15.46GiB
+  [seed=20261212 batch=5/12] n=25 dt=167.7s free_vram=15.46GiB
+  [seed=20261212 batch=6/12] n=25 dt=157.2s free_vram=15.46GiB
+  [seed=20261212 batch=7/12] n=25 dt=168.5s free_vram=15.46GiB
+  [seed=20261212 batch=8/12] n=25 dt=154.6s free_vram=15.46GiB
+  [seed=20261212 batch=9/12] n=25 dt=163.5s free_vram=15.46GiB
+  [seed=20261212 batch=10/12] n=25 dt=154.7s free_vram=15.46GiB
+  [seed=20261212 batch=11/12] n=25 dt=162.8s free_vram=15.46GiB
+  [seed=20261212 batch=12/12] n=25 dt=173.5s free_vram=15.46GiB
+  [seed=20261213 batch=1/12] n=25 dt=157.9s free_vram=15.46GiB
+  [seed=20261213 batch=2/12] n=25 dt=165.6s free_vram=15.46GiB
+  [seed=20261213 batch=3/12] n=25 dt=161.5s free_vram=15.46GiB
+  [seed=20261213 batch=4/12] n=25 dt=161.4s free_vram=15.46GiB
+  [seed=20261213 batch=5/12] n=25 dt=169.2s free_vram=15.46GiB
+  [seed=20261213 batch=6/12] n=25 dt=170.2s free_vram=15.46GiB
+  [seed=20261213 batch=7/12] n=25 dt=158.0s free_vram=15.46GiB
+  [seed=20261213 batch=8/12] n=25 dt=152.4s free_vram=15.46GiB
+  [seed=20261213 batch=9/12] n=25 dt=166.9s free_vram=15.46GiB
+  [seed=20261213 batch=10/12] n=25 dt=158.3s free_vram=15.46GiB
+  [seed=20261213 batch=11/12] n=25 dt=170.4s free_vram=15.46GiB
+  [seed=20261213 batch=12/12] n=25 dt=176.3s free_vram=15.46GiB
+  [seed=20261214 batch=1/12] n=25 dt=189.7s free_vram=15.46GiB
+  [seed=20261214 batch=2/12] n=25 dt=182.6s free_vram=15.46GiB
+  [seed=20261214 batch=3/12] n=25 dt=172.6s free_vram=15.46GiB
+  [seed=20261214 batch=4/12] n=25 dt=173.0s free_vram=15.46GiB
+  [seed=20261214 batch=5/12] n=25 dt=166.8s free_vram=15.46GiB
+  [seed=20261214 batch=6/12] n=25 dt=159.4s free_vram=15.46GiB
+  [seed=20261214 batch=7/12] n=25 dt=167.2s free_vram=15.46GiB
+  [seed=20261214 batch=8/12] n=25 dt=154.5s free_vram=15.46GiB
+  [seed=20261214 batch=9/12] n=25 dt=179.0s free_vram=15.46GiB
+  [seed=20261214 batch=10/12] n=25 dt=162.9s free_vram=15.46GiB
+  [seed=20261214 batch=11/12] n=25 dt=161.5s free_vram=15.46GiB
+  [seed=20261214 batch=12/12] n=25 dt=158.3s free_vram=15.46GiB
+Evaluating side=trained on unseen protocols + 128 regression items...
+  [seed=20261212 batch=1/12] n=25 dt=157.9s free_vram=15.46GiB
+  [seed=20261212 batch=2/12] n=25 dt=158.0s free_vram=15.46GiB
+  [seed=20261212 batch=3/12] n=25 dt=159.6s free_vram=15.46GiB
+  [seed=20261212 batch=4/12] n=25 dt=161.2s free_vram=15.46GiB
+  [seed=20261212 batch=5/12] n=25 dt=162.3s free_vram=15.46GiB
+  [seed=20261212 batch=6/12] n=25 dt=162.3s free_vram=15.46GiB
+  [seed=20261212 batch=7/12] n=25 dt=161.6s free_vram=15.46GiB
+  [seed=20261212 batch=8/12] n=25 dt=165.5s free_vram=15.46GiB
+  [seed=20261212 batch=9/12] n=25 dt=163.4s free_vram=15.46GiB
+  [seed=20261212 batch=10/12] n=25 dt=173.8s free_vram=15.46GiB
+  [seed=20261212 batch=11/12] n=25 dt=178.2s free_vram=15.46GiB
+  [seed=20261212 batch=12/12] n=25 dt=181.5s free_vram=15.46GiB
+  [seed=20261213 batch=1/12] n=25 dt=169.2s free_vram=15.46GiB
+  [seed=20261213 batch=2/12] n=25 dt=183.9s free_vram=15.46GiB
+  [seed=20261213 batch=3/12] n=25 dt=173.5s free_vram=15.46GiB
+  [seed=20261213 batch=4/12] n=25 dt=172.8s free_vram=15.46GiB
+  [seed=20261213 batch=5/12] n=25 dt=175.5s free_vram=15.46GiB
+  [seed=20261213 batch=6/12] n=25 dt=161.8s free_vram=15.46GiB
+  [seed=20261213 batch=7/12] n=25 dt=162.4s free_vram=15.46GiB
+  [seed=20261213 batch=8/12] n=25 dt=173.5s free_vram=15.46GiB
+  [seed=20261213 batch=9/12] n=25 dt=162.6s free_vram=15.46GiB
+  [seed=20261213 batch=10/12] n=25 dt=164.6s free_vram=15.46GiB
+  [seed=20261213 batch=11/12] n=25 dt=172.8s free_vram=15.46GiB
+  [seed=20261213 batch=12/12] n=25 dt=170.8s free_vram=15.46GiB
+  [seed=20261214 batch=1/12] n=25 dt=158.0s free_vram=15.46GiB
+  [seed=20261214 batch=2/12] n=25 dt=162.3s free_vram=15.46GiB
+  [seed=20261214 batch=3/12] n=25 dt=160.9s free_vram=15.46GiB
+  [seed=20261214 batch=4/12] n=25 dt=162.3s free_vram=15.46GiB
+  [seed=20261214 batch=5/12] n=25 dt=163.5s free_vram=15.46GiB
+  [seed=20261214 batch=6/12] n=25 dt=172.4s free_vram=15.46GiB
+  [seed=20261214 batch=7/12] n=25 dt=165.9s free_vram=15.46GiB
+  [seed=20261214 batch=8/12] n=25 dt=183.2s free_vram=15.46GiB
+  [seed=20261214 batch=9/12] n=25 dt=174.4s free_vram=15.46GiB
+  [seed=20261214 batch=10/12] n=25 dt=172.3s free_vram=15.46GiB
+  [seed=20261214 batch=11/12] n=25 dt=201.2s free_vram=15.46GiB
+  [seed=20261214 batch=12/12] n=25 dt=174.9s free_vram=15.46GiB
+TRACECHECK_EVAL_COMPLETE: {
+  "protocol": "halo_inkling2_mini_tracecheck_v1",
+  "base_model": "thinkingmachines/Inkling-2-Mini",
+  "base_revision": "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9",
+  "trained_checkpoint": "/ckpt",
+  "seeds": [
+    20261212,
+    20261213,
+    20261214
+  ],
+  "sides": {
+    "base": {
+      "count": 300,
+      "protocols": [
+        "etcd_mvcc_watch_stream",
+        "github_merge_queue_speculative_ci"
+      ],
+      "joint_exact_trace_audit_accuracy_seeds_pct": [
+        29.33,
+        29.0,
+        27.67
+      ],
+      "joint_exact_trace_audit_accuracy_mean_pct": 28.67,
+      "verdict_macro_f1_seeds_pct": [
+        54.67,
+        55.3,
+        50.32
+      ],
+      "verdict_macro_f1_mean_pct": 53.43,
+      "fault_invariant_and_step_localization_mean_pct": 53.5,
+      "committed_count_exact_mean_pct": 31.11,
+      "general_regression_128_accuracy_pct": 46.09
+    },
+    "trained": {
+      "count": 300,
+      "protocols": [
+        "etcd_mvcc_watch_stream",
+        "github_merge_queue_speculative_ci"
+      ],
+      "joint_exact_trace_audit_accuracy_seeds_pct": [
+        81.33,
+        84.0,
+        80.33
+      ],
+      "joint_exact_trace_audit_accuracy_mean_pct": 81.89,
+      "verdict_macro_f1_seeds_pct": [
+        99.25,
+        99.25,
+        99.25
+      ],
+      "verdict_macro_f1_mean_pct": 99.25,
+      "fault_invariant_and_step_localization_mean_pct": 99.5,
+      "committed_count_exact_mean_pct": 81.89,
+      "general_regression_128_accuracy_pct": 46.88
+    }
+  },
+  "paired_bootstrap_trained_vs_base": {
+    "mean_diff_pp": 53.23,
+    "ci95_low_pp": 47.89,
+    "ci95_high_pp": 58.56,
+    "p_two_sided": 0.0
+  },
+  "elapsed_seconds": 12469.04
+}

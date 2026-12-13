@@ -1,0 +1,64 @@
+{
+  "protocol": "halo_inkling2_mini_tracecheck_v1",
+  "base_model": "thinkingmachines/Inkling-2-Mini",
+  "base_revision": "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9",
+  "trained_checkpoint": "/ckpt",
+  "seeds": [
+    20261212,
+    20261213,
+    20261214
+  ],
+  "sides": {
+    "base": {
+      "count": 300,
+      "protocols": [
+        "etcd_mvcc_watch_stream",
+        "github_merge_queue_speculative_ci"
+      ],
+      "joint_exact_trace_audit_accuracy_seeds_pct": [
+        29.33,
+        29.0,
+        27.67
+      ],
+      "joint_exact_trace_audit_accuracy_mean_pct": 28.67,
+      "verdict_macro_f1_seeds_pct": [
+        54.67,
+        55.3,
+        50.32
+      ],
+      "verdict_macro_f1_mean_pct": 53.43,
+      "fault_invariant_and_step_localization_mean_pct": 53.5,
+      "committed_count_exact_mean_pct": 31.11,
+      "general_regression_128_accuracy_pct": 46.09
+    },
+    "trained": {
+      "count": 300,
+      "protocols": [
+        "etcd_mvcc_watch_stream",
+        "github_merge_queue_speculative_ci"
+      ],
+      "joint_exact_trace_audit_accuracy_seeds_pct": [
+        81.33,
+        84.0,
+        80.33
+      ],
+      "joint_exact_trace_audit_accuracy_mean_pct": 81.89,
+      "verdict_macro_f1_seeds_pct": [
+        99.25,
+        99.25,
+        99.25
+      ],
+      "verdict_macro_f1_mean_pct": 99.25,
+      "fault_invariant_and_step_localization_mean_pct": 99.5,
+      "committed_count_exact_mean_pct": 81.89,
+      "general_regression_128_accuracy_pct": 46.88
+    }
+  },
+  "paired_bootstrap_trained_vs_base": {
+    "mean_diff_pp": 53.23,
+    "ci95_low_pp": 47.89,
+    "ci95_high_pp": 58.56,
+    "p_two_sided": 0.0
+  },
+  "elapsed_seconds": 12469.04
+}

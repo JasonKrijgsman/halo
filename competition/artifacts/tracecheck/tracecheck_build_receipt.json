@@ -1,0 +1,39 @@
+{
+  "dataset": "halo_inkling2_tracecheck_v1",
+  "counts": {
+    "train": 480,
+    "dev": 120,
+    "test_unseen_protocols": 300,
+    "test_general_regression_128": 128
+  },
+  "protocols": {
+    "train": [
+      "k8s_informer_resource_version",
+      "kafka_eos_transaction",
+      "postgres_ssi_lock_manager",
+      "raft_leader_lease",
+      "s3_conditional_etag_cas",
+      "stripe_idempotency_ledger"
+    ],
+    "dev": [
+      "redis_redlock_fencing",
+      "temporal_workflow_replay"
+    ],
+    "test_unseen": [
+      "etcd_mvcc_watch_stream",
+      "github_merge_queue_speculative_ci"
+    ]
+  },
+  "leakage_audit": {
+    "protocol_overlap_train_vs_test": 0,
+    "protocol_overlap_dev_vs_test": 0,
+    "exact_prompt_overlap_across_splits": 0,
+    "gold_state_machine_self_check_passed": 900
+  },
+  "sha256": {
+    "train.jsonl": "758b3d348f9365d679c00bcddf86349010d3f0662f520f5b42ff8598cb5104b6",
+    "dev.jsonl": "7f0305209dee121a01aef6b35a71aa1153f91eb55aea60517fbdff67dff74188",
+    "test_unseen_protocols.jsonl": "a448d8cbc5ad7e43adefda2f1cd527ebe74031b626ffc8e990bad0dab16e9d1d",
+    "test_general_regression_128.jsonl": "894d13d33044fc4a729bc58de7b9aa4c962d339ed77773a381b4b207422955ad"
+  }
+}
