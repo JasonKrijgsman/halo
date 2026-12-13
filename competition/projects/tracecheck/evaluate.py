@@ -245,6 +245,7 @@ def evaluate_trace_split(
             gen = model.generate(
                 **enc,
                 max_new_tokens=max_new_tokens,
+                prefill_chunk_size=128,
                 do_sample=(temperature > 0.0),
                 temperature=temperature if temperature > 0.0 else None,
                 top_p=top_p if temperature > 0.0 else None,
@@ -258,8 +259,9 @@ def evaluate_trace_split(
             del enc, gen, new_toks
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+            free_gib = (torch.cuda.mem_get_info(0)[0] / (1024**3)) if torch.cuda.is_available() else 0.0
             print(
-                f"  [seed={sd} batch={b_idx}/{num_batches}] n={len(b_prompts)} dt={time.monotonic()-t_b:.1f}s",
+                f"  [seed={sd} batch={b_idx}/{num_batches}] n={len(b_prompts)} dt={time.monotonic()-t_b:.1f}s free_vram={free_gib:.2f}GiB",
                 flush=True,
             )
 
@@ -317,7 +319,7 @@ def score_general_regression(
     tokenizer: Any,
     items: list[dict[str, Any]],
     eos_ids: list[int],
-    batch_size: int = 32,
+    batch_size: int = 64,
 ) -> float:
     tokenizer.padding_side = "left"
     prompts = [
@@ -333,6 +335,7 @@ def score_general_regression(
         gen = model.generate(
             **enc,
             max_new_tokens=32,
+            prefill_chunk_size=128,
             do_sample=False,
             eos_token_id=eos_ids,
             pad_token_id=tokenizer.pad_token_id,
@@ -364,18 +367,25 @@ def score_general_regression(
     return round(100.0 * correct / max(1, len(items)), 2)
 
 
-def install_pinned_expert_streamer(model: Any, has_peft: bool, resident_loop_layers: int = 6) -> None:
-    """Keep all non-expert weights + resident 3-pass looped experts on cuda:0 and stream outer experts via 1 GPU buffer pair."""
+def install_pinned_expert_streamer(
+    model: Any,
+    has_peft: bool,
+    resident_loop_layers: int = 7,
+    max_pinned_layers: int = 15,
+) -> None:
+    """Keep all non-expert weights + resident 3-pass looped experts on cuda:0 and stream remaining experts via pinned PCIe DMA."""
+    torch.cuda.set_per_process_memory_fraction(0.90, 0)
     outer = model.base_model.model if has_peft else model
     inner = outer.model
     lm = inner.language_model
 
     resident_set = set(range(6, 6 + resident_loop_layers))
-    cpu_banks: dict[int, tuple[torch.Tensor, torch.Tensor]] = {}
+    cpu_banks: dict[int, tuple[torch.Tensor, torch.Tensor, bool]] = {}
     sample_gu: torch.Tensor | None = None
     sample_dn: torch.Tensor | None = None
 
     for idx, layer in enumerate(lm.layers):
+        layer.mlp.experts.config._experts_implementation = "eager"
         if idx in resident_set:
             continue
         exp = layer.mlp.experts
@@ -383,7 +393,7 @@ def install_pinned_expert_streamer(model: Any, has_peft: bool, resident_loop_lay
         c_dn = exp.down_proj.detach().cpu().contiguous()
         if sample_gu is None:
             sample_gu, sample_dn = c_gu, c_dn
-        cpu_banks[idx] = (c_gu, c_dn)
+        cpu_banks[idx] = (c_gu, c_dn, False)
         exp._parameters["gate_up_proj"] = None
         exp._parameters["down_proj"] = None
 
@@ -409,12 +419,27 @@ def install_pinned_expert_streamer(model: Any, has_peft: bool, resident_loop_lay
     buf_gu = torch.nn.Parameter(torch.empty(sample_gu.shape, dtype=sample_gu.dtype, device="cuda:0"), requires_grad=False)
     buf_dn = torch.nn.Parameter(torch.empty(sample_dn.shape, dtype=sample_dn.dtype, device="cuda:0"), requires_grad=False)
 
-    def _bind_stream(exp_mod: Any, cpu_gu: torch.Tensor, cpu_dn: torch.Tensor) -> None:
+    # Pin remaining 3-pass looped layers (6..17) first, then outer 1-pass layers, up to max_pinned_layers
+    priority_order = sorted(cpu_banks.keys(), key=lambda i: (0 if 6 <= i < 18 else 1, i))
+    pinned_count = 0
+    for idx in priority_order:
+        if pinned_count >= max_pinned_layers:
+            break
+        c_gu, c_dn, _ = cpu_banks[idx]
+        try:
+            p_gu = c_gu.pin_memory()
+            p_dn = c_dn.pin_memory()
+            cpu_banks[idx] = (p_gu, p_dn, True)
+            pinned_count += 1
+        except RuntimeError:
+            break
+
+    def _bind_stream(exp_mod: Any, cpu_gu: torch.Tensor, cpu_dn: torch.Tensor, is_pinned: bool) -> None:
         orig_fwd = exp_mod.forward
 
         def _stream_fwd(hidden_states: torch.Tensor, top_k_index: torch.Tensor, top_k_weights: torch.Tensor) -> torch.Tensor:
-            buf_gu.data.copy_(cpu_gu)
-            buf_dn.data.copy_(cpu_dn)
+            buf_gu.data.copy_(cpu_gu, non_blocking=is_pinned)
+            buf_dn.data.copy_(cpu_dn, non_blocking=is_pinned)
             exp_mod._parameters["gate_up_proj"] = buf_gu
             exp_mod._parameters["down_proj"] = buf_dn
             try:
@@ -425,13 +450,13 @@ def install_pinned_expert_streamer(model: Any, has_peft: bool, resident_loop_lay
 
         exp_mod.forward = _stream_fwd
 
-    for idx, (c_gu, c_dn) in cpu_banks.items():
-        _bind_stream(lm.layers[idx].mlp.experts, c_gu, c_dn)
+    for idx, (c_gu, c_dn, is_pin) in cpu_banks.items():
+        _bind_stream(lm.layers[idx].mlp.experts, c_gu, c_dn, is_pin)
 
     free_b, tot_b = torch.cuda.mem_get_info(0)
     print(
         f"PCIe expert streamer active: {len(resident_set)} looped layers resident on GPU, "
-        f"{len(cpu_banks)} outer layers streamed ({free_b / (1024**3):.2f}/{tot_b / (1024**3):.2f} GiB VRAM free).",
+        f"{pinned_count}/{len(cpu_banks)} streamed layers pinned ({free_b / (1024**3):.2f}/{tot_b / (1024**3):.2f} GiB VRAM free).",
         flush=True,
     )
 
@@ -492,6 +517,10 @@ def main() -> int:
     eos_ids = resolve_eos_ids(tokenizer)
 
     cfg = AutoConfig.from_pretrained(base_id, revision=base_rev, token=tok_arg)
+    if use_expert_streamer:
+        cfg._experts_implementation = "eager"
+        if hasattr(cfg, "text_config"):
+            cfg.text_config._experts_implementation = "eager"
     base_model = AutoModelForImageTextToText.from_pretrained(
         base_id,
         revision=base_rev,
@@ -513,7 +542,7 @@ def main() -> int:
         has_peft = True
 
     if use_expert_streamer:
-        install_pinned_expert_streamer(model, has_peft=has_peft, resident_loop_layers=6)
+        install_pinned_expert_streamer(model, has_peft=has_peft, resident_loop_layers=7, max_pinned_layers=15)
 
     results: dict[str, Any] = {
         "protocol": proto["protocol_id"],
