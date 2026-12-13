@@ -6,11 +6,15 @@ title: Baseten-synthesized solver-verified SFT lifts GPT-OSS-20B unseen-domain i
 description: 'Post-training of openai/gpt-oss-20b with unmodified Halo 1.3.0 (0 edits under halo/) for algebraic engineering
   specification triage (SpecClarify). Across 10 strictly disjoint infrastructure domains (6 train, 2 dev, 2 unseen test: envoy_circuit_breaker
   and clickhouse_mergetree), an invariant solver sampled actionable, single-omission, and minimal-pair contradictory configurations
-  while Baseten Model APIs (openai/gpt-oss-120b and deepseek-ai/DeepSeek-V4.1-Flash via https://inference.baseten.co/v1/chat/completions)
-  rendered natural-language SRE tickets verified for exact value inclusion and zero omitted-parameter leakage. Training a
-  rank-16 attention LoRA (reset_sinks=false, gpt-oss-multiturn.jinja) lifts 3-seed unseen-domain joint exact triage accuracy
-  from 87.56% to 99.67% (+12.11 pp, p<0.0001), raises minimal conflicting-pair localization from 67.78% to 100.00% (+32.22
-  pp), and cuts remaining unseen-domain errors by 3x vs deterministic template synthesis (99.67% vs 99.00%).'
+  while Baseten Model APIs (deepseek-ai/DeepSeek-V4.1-Flash and openai/gpt-oss-120b via https://inference.baseten.co/v1/chat/completions)
+  rendered natural-language SRE tickets verified for exact integer inclusion and zero omitted-parameter leakage. Training
+  a rank-16 attention LoRA (reset_sinks=false, gpt-oss-multiturn.jinja) lifts pooled 3-seed unseen-domain joint exact triage
+  accuracy on 300 test tickets from 788/900 (87.56%; 262/300, 263/300, 263/300 per seed) to 897/900 (99.67%; 299/300 correct
+  and 1 actionable-config error on every seed; +12.11 percentage points, task-level paired bootstrap 95% CI [+8.56, +15.89]
+  pp, p<0.0005) and raises minimal conflicting-pair localization from 122/180 (67.78%) to 180/180 (100.00%, +32.22 pp). Against
+  a matched 600-row deterministic template-control LoRA scoring 297/300 per seed (891/900 = 99.00%, 3 errors per seed), the
+  Baseten-synthesized adapter scores 299/300 per seed (+2 items out of 300, +0.67 pp; task-level paired bootstrap 95% CI
+  [-0.67, +2.00] pp, p=0.429, within task-level sampling noise near the 300-item ceiling).'
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python competition/projects/specclarify/evaluate.py --protocol competition/locks/specclarify.json --side both --output-dir
@@ -26,38 +30,42 @@ result:
   value: 99.67
   repeats: 3
   seed: 20261212
-  conditions: Single-pass paired evaluation of unmodified openai/gpt-oss-20b (dequantized to bfloat16 via Mxfp4Config(dequantize=True)
+  conditions: 'Single-pass paired evaluation of unmodified openai/gpt-oss-20b (dequantized to bfloat16 via Mxfp4Config(dequantize=True)
     with live attention sinks, disable_adapter) and rank-16 attention LoRA across 3 locked seeds (20261212, 20261213, 20261214,
-    temperature=0.2, top_p=0.95, gpt-oss-multiturn.jinja) on 300 solver-verified natural-language engineering tickets across
-    2 completely unseen domains (envoy_circuit_breaker and clickhouse_mergetree; 0 domain overlap with train or dev).
+    temperature=0.2, top_p=0.95, batch_size=16, max_length=2048, max_new_tokens=192, gpt-oss-multiturn.jinja) on 300 solver-verified
+    engineering tickets per seed (900 pooled evaluations: 120 actionable, 120 needs_clarification, 60 contradictory per seed)
+    across 2 unseen domains (envoy_circuit_breaker and clickhouse_mergetree; 0 domain overlap with train or dev).'
   points:
-  - label: test_unseen_domains joint exact spec triage 3-seed mean (%)
+  - label: test_unseen_domains joint exact spec triage 3-seed pooled (%, 788/900 vs 897/900)
     baseline: 87.56
     value: 99.67
-  - label: test_unseen_domains joint exact spec triage seed 20261212 (%)
+  - label: test_unseen_domains joint exact spec triage seed 20261212 (%, 262/300 vs 299/300)
     baseline: 87.33
     value: 99.67
-  - label: test_unseen_domains joint exact spec triage seed 20261213 (%)
+  - label: test_unseen_domains joint exact spec triage seed 20261213 (%, 263/300 vs 299/300)
     baseline: 87.67
     value: 99.67
-  - label: test_unseen_domains joint exact spec triage seed 20261214 (%)
+  - label: test_unseen_domains joint exact spec triage seed 20261214 (%, 263/300 vs 299/300)
     baseline: 87.67
     value: 99.67
-  - label: contradictory specification minimal-pair localization (%)
+  - label: contradictory specification minimal-pair localization (%, 122/180 vs 180/180)
     baseline: 67.78
     value: 100.0
-  - label: needs_clarification omitted-parameter localization (%)
+  - label: needs_clarification omitted-parameter localization (%, 331/360 vs 360/360)
     baseline: 91.94
     value: 100.0
-  - label: actionable specification full integer config extraction (%)
+  - label: actionable specification full integer config extraction (%, 335/360 vs 357/360)
     baseline: 93.06
     value: 99.17
   - label: 3-way status classification Macro-F1 (%)
     baseline: 93.37
     value: 99.72
-  - label: causal Baseten Model APIs synthesis vs template-control LoRA (%)
+  - label: Baseten-enabled synthesis vs matched deterministic template-control LoRA (%, 297/300 vs 299/300 per seed, p=0.429)
     baseline: 99.0
     value: 99.67
+  - label: general_regression_128 greedy accuracy (%, 26/128 vs 25/128; template control 23/128 = 17.97%)
+    baseline: 20.31
+    value: 19.53
 optimization:
   category: ''
   dataset: ''
@@ -72,17 +80,21 @@ finetune:
   dataset: JasonKrijgsman/halo-gptoss-specclarify-data
   dataset_code: competition/projects/specclarify/build_specclarify_dataset.py
   generated_with:
-  - 'baseten: openai/gpt-oss-120b'
   - 'baseten: deepseek-ai/DeepSeek-V4.1-Flash'
+  - 'baseten: openai/gpt-oss-120b'
   eval_command: python competition/projects/specclarify/evaluate.py --protocol competition/locks/specclarify.json --side both
     --output-dir /tmp/halo-specclarify-eval
   eval_data: JasonKrijgsman/halo-gptoss-specclarify-eval
   post: ''
 partner:
-  used: Baseten Model APIs (https://inference.baseten.co/v1/chat/completions across openai/gpt-oss-120b and deepseek-ai/DeepSeek-V4.1-Flash,
-    922 verified synthesis calls, USD 0.95 cumulative spend, 85.1% strict deterministic audit pass rate, zero Dedicated Inference
-    usage) rendered solver-sampled parameter sets into realistic SRE and PR prose tickets, cutting unseen-domain triage errors
-    3x compared with deterministic templates (0.33% vs 1.00% error rate).
+  used: Baseten Model APIs (https://inference.baseten.co/v1/chat/completions across deepseek-ai/DeepSeek-V4.1-Flash and openai/gpt-oss-120b,
+    922 logged synthesis requests, 220,674 prompt tokens, 527,947 completion tokens, USD 0.68 logged cost in specclarify_build_receipt.json,
+    868/1,020 = 85.1% deterministic value-and-omission audit pass rate, zero Dedicated Inference usage) rendered solver-sampled
+    parameter sets into natural-language SRE and PR tickets (518/600 Baseten prose + 82/600 template fallback in train; 239/300
+    Baseten prose + 61/300 fallback in test_unseen_domains). On unseen domains, the Baseten-synthesized LoRA scored 299/300
+    correct on each seed (1 actionable failure) compared with 297/300 on each seed (2 actionable and 1 contradictory failure)
+    for the matched deterministic template-control LoRA (+2 items out of 300, +0.67 pp; task-level paired bootstrap 95% CI
+    [-0.67, +2.00] pp, p=0.429).
   url: https://huggingface.co/spaces/JasonKrijgsman/halo-gptoss-specclarify-writeup
   video: ''
 final_review: false
@@ -104,8 +116,12 @@ agents:
 - name: OpenAI API
   model: GPT-6.3-Astra
 notes: Zero edits under halo/. Preserves live GptOss attention sinks (reset_sinks=false) so the trained adapter serves identically
-  under standard Transformers/vLLM inference.
-limitations: Evaluated on integer-invariant infrastructure configuration schemas up to 2,048 context tokens.
+  under standard Transformers/vLLM inference. Paired bootstrap resamples the 300 test tasks after averaging the 3 seeds per
+  task, respecting task-level dependence across seeds.
+limitations: Evaluated on integer-invariant infrastructure configuration schemas up to 2,048 context tokens. Both trained
+  arms operate near the 300-item ceiling (299/300 vs 297/300 per seed), so the +2-item (+0.67 pp) advantage of Baseten prose
+  over deterministic templates is not statistically distinguishable from zero at N=300 (p=0.429). Per-item prediction files
+  were not archived separately from specclarify_eval_summary.json.
 extra:
   model: openai/gpt-oss-20b
   training_seed: '20261212'

@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Single-command paired evaluator for GPT-OSS 20B SpecClarify Triage (`ft-gpt-oss` + `baseten`).
 
-Runs natively inside `public.ecr.aws/whitecircle/halo:blackwell-1.3.0` on 1 GPU with zero external servers or tokens.
+Runs natively inside `public.ecr.aws/whitecircle/halo:blackwell-1.3.0` on 1 GPU. Uses ambient Hugging Face cache
+or credentials when present and falls back cleanly to anonymous `token=False` downloads.
 Loads `openai/gpt-oss-20b` dequantized to bfloat16 (`Mxfp4Config(dequantize=True)`) with live frozen attention sinks,
 applies `jinja-templates/gpt-oss/gpt-oss-multiturn.jinja`, and evaluates the unmodified base model (`disable_adapter()`)
 and the Halo-trained attention LoRA adapter across 3 locked evaluation seeds on:
   1. `test_unseen_domains.jsonl`: 300 solver-verified engineering tickets across 2 completely unseen domains
      (`envoy_circuit_breaker` and `clickhouse_mergetree`).
-  2. `test_general_regression_128.jsonl`: 128 general math, algebra, and Python trace items verifying zero capability loss.
+  2. `test_general_regression_128.jsonl`: 128 general math, algebra, and Python trace items.
 """
 
 from __future__ import annotations
@@ -182,6 +183,7 @@ def evaluate_spec_split(
     ]
     device = next(model.parameters()).device
 
+    seed_joint_counts: list[int] = []
     seed_joint_accs: list[float] = []
     seed_f1s: list[float] = []
     seed_missing_accs: list[float] = []
@@ -243,17 +245,22 @@ def evaluate_spec_split(
                 conf_tot += 1
                 conf_hits += int(hit)
 
+        seed_joint_counts.append(joint_hits)
         seed_joint_accs.append(round(100.0 * joint_hits / max(1, len(rows)), 2))
         seed_f1s.append(compute_macro_f1(g_st, p_st))
         seed_config_accs.append(round(100.0 * act_hits / max(1, act_tot), 2))
         seed_missing_accs.append(round(100.0 * clar_hits / max(1, clar_tot), 2))
         seed_conflict_accs.append(round(100.0 * conf_hits / max(1, conf_tot), 2))
 
+    total_evals = max(1, len(seeds) * len(rows))
     return {
         "count": len(rows),
         "domains": sorted({r["domain"] for r in rows}),
+        "joint_exact_spec_triage_counts_seeds": seed_joint_counts,
+        "joint_exact_spec_triage_total_correct": sum(seed_joint_counts),
+        "joint_exact_spec_triage_total_evaluations": len(seeds) * len(rows),
         "joint_exact_spec_triage_accuracy_seeds_pct": seed_joint_accs,
-        "joint_exact_spec_triage_accuracy_mean_pct": round(sum(seed_joint_accs) / len(seed_joint_accs), 2),
+        "joint_exact_spec_triage_accuracy_mean_pct": round(100.0 * sum(seed_joint_counts) / total_evals, 2),
         "status_macro_f1_seeds_pct": seed_f1s,
         "status_macro_f1_mean_pct": round(sum(seed_f1s) / len(seed_f1s), 2),
         "actionable_config_exact_mean_pct": round(sum(seed_config_accs) / len(seed_config_accs), 2),
@@ -309,6 +316,16 @@ def load_jsonl(path: Path, limit: int | None = None) -> list[dict[str, Any]]:
     return rows[:limit] if limit else rows
 
 
+def _call_hub_with_fallback(fn: Any, *args: Any, force_anonymous: bool = False, **kwargs: Any) -> Any:
+    """Allow ambient Hugging Face cache/token when present and fall back cleanly to anonymous `token=False`."""
+    if force_anonymous:
+        return fn(*args, token=False, **kwargs)
+    try:
+        return fn(*args, token=None, **kwargs)
+    except Exception:
+        return fn(*args, token=False, **kwargs)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--protocol", type=Path, required=True)
@@ -318,18 +335,24 @@ def main() -> int:
     ap.add_argument("--template-control-adapter", type=str, default=None)
     ap.add_argument("--output-dir", type=Path, required=True)
     ap.add_argument("--limit", type=int, default=None)
-    ap.add_argument("--use-hf-auth", action="store_true")
+    ap.add_argument("--use-hf-auth", action="store_true", help="Allow ambient HF_TOKEN (enabled by default with anonymous fallback).")
+    ap.add_argument("--no-hf-auth", action="store_true", help="Force anonymous Hub requests with token=False.")
     args = ap.parse_args()
 
     t0 = time.monotonic()
     proto = json.loads(args.protocol.read_text(encoding="utf-8"))
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    tok_arg: bool | None = None if args.use_hf_auth else False
+    force_anon = bool(args.no_hf_auth and not args.use_hf_auth)
 
     if args.eval_dir and args.eval_dir.is_dir():
         eval_root = args.eval_dir
     else:
-        dl = snapshot_download(repo_id=proto["eval_dataset"], repo_type="dataset", token=tok_arg)
+        dl = _call_hub_with_fallback(
+            snapshot_download,
+            repo_id=proto["eval_dataset"],
+            repo_type="dataset",
+            force_anonymous=force_anon,
+        )
         eval_root = Path(dl)
 
     unseen_rows = load_jsonl(eval_root / proto["primary_split"], args.limit)
@@ -348,16 +371,17 @@ def main() -> int:
     jinja_path = repo_root / proto["chat_template_path"]
 
     print(f"Loading tokenizer and GPT-OSS 20B ({base_id}) dequantized to bfloat16...", flush=True)
-    tokenizer = AutoTokenizer.from_pretrained(base_id, token=tok_arg)
+    tokenizer = _call_hub_with_fallback(AutoTokenizer.from_pretrained, base_id, force_anonymous=force_anon)
     tokenizer.chat_template = jinja_path.read_text(encoding="utf-8")
     eos_ids = resolve_eos_ids(tokenizer)
 
-    base_model = AutoModelForCausalLM.from_pretrained(
+    base_model = _call_hub_with_fallback(
+        AutoModelForCausalLM.from_pretrained,
         base_id,
+        force_anonymous=force_anon,
         quantization_config=Mxfp4Config(dequantize=True),
         torch_dtype=torch.bfloat16,
         device_map="cuda",
-        token=tok_arg,
     )
     base_model.eval()
 
@@ -365,10 +389,21 @@ def main() -> int:
     has_peft = False
     if args.side in ("trained", "both"):
         print(f"Attaching trained SpecClarify LoRA adapter {trained_id}...", flush=True)
-        model = PeftModel.from_pretrained(base_model, trained_id, adapter_name="baseten_specclarify", token=tok_arg)
+        model = _call_hub_with_fallback(
+            PeftModel.from_pretrained,
+            base_model,
+            trained_id,
+            force_anonymous=force_anon,
+            adapter_name="baseten_specclarify",
+        )
         if args.template_control_adapter:
             print(f"Attaching template-control LoRA adapter {args.template_control_adapter}...", flush=True)
-            model.load_adapter(args.template_control_adapter, adapter_name="template_control", token=tok_arg)
+            _call_hub_with_fallback(
+                model.load_adapter,
+                args.template_control_adapter,
+                force_anonymous=force_anon,
+                adapter_name="template_control",
+            )
         model.eval()
         has_peft = True
 
