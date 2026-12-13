@@ -12,10 +12,10 @@ description: 'Post-training of mistralai/Ministral-3-8B-Instruct-2512-BF16 with 
   abstention pairs via Nebius Token Factory (Qwen/Qwen3-30B-A3B-Instruct-2507 generator audited by openai/gpt-oss-120b across
   1,428 API calls). Training a language-tower-scoped rank-16 LoRA (0 vision/projector keys) lifts pooled 3-seed unseen-library
   joint grounded accuracy from 472/654 (72.17%) on base to 545/654 (83.33%, +11.16 percentage points; page-cluster bootstrap
-  mean +11.09 pp, 95% CI [+6.41, +16.14] pp, p<0.0005), halves abstention hallucinations from 12/207 (5.80%) to 6/207 (2.90%),
+  mean +11.09 pp, 95% CI [+6.41, +16.14] pp, 0/2,000 nonpositive bootstrap draws, two-sided add-one p<0.001), halves abstention hallucinations from 12/207 (5.80%) to 6/207 (2.90%),
   and shows that the Nebius-enabled synthesis recipe outperformed our matched deterministic template-control recipe on the
   identical Firecrawl corpus by +20.18 percentage points (545/654 = 83.33% vs 413/654 = 63.15%; bootstrap mean +20.21 pp,
-  95% CI [+14.58, +26.45] pp, p<0.0005).'
+  95% CI [+14.58, +26.45] pp, 0/2,000 nonpositive bootstrap draws, two-sided add-one p<0.001).'
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python competition/projects/docproof/evaluate.py --protocol competition/locks/docproof.json --side both --output-dir
