@@ -1,10 +1,13 @@
 schema: 1
 track: ft-inkling
 partner_tracks: []
-title: Looped-MoE post-training lifts Inkling-2-Mini unseen-protocol trace invariant auditing from 28.67% to 81.89%
-description: We fine-tuned thinkingmachines/Inkling-2-Mini with Halo SFT using rank-16 attention LoRA on TraceCheck. TraceCheck
-  verifies distributed execution-trace invariants across 480 training traces and 120 disjoint validation traces. Across 3
-  seeds on 300 unseen-protocol traces, exact audit accuracy rose from 28.67% to 81.89% (+53.22 pp, p < 0.0001).
+title: Looped-MoE post-training lifts Inkling-2-Mini trace auditing from 28.67% to 81.89%, bottlenecked by exact commit counting
+description: We fine-tuned thinkingmachines/Inkling-2-Mini with Halo SFT using rank-16 attention LoRA on TraceCheck (480 training
+  and 120 disjoint validation traces). Across 3 seeds on 300 unseen-protocol traces, joint 4-field accuracy rose from 28.67%
+  to 81.89% (+53.22 pp, p < 0.0001). Verdict Macro-F1 reached 99.25% (from 53.43%) and root-step localization reached 99.50%
+  (from 53.50%), leaving exact pre-fault committed-operation counting (81.89%, from 31.11%) as the primary bottleneck on
+  synthetic 4-invariant traces. LoRA SFT ran on 1x Modal B200; 3-seed exact-bfloat16 evaluation ran locally on 1x RTX 5090
+  (1x B200 judge rerun target).
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python competition/projects/tracecheck/evaluate.py --protocol competition/locks/tracecheck.json --side both --output-dir
@@ -79,10 +82,14 @@ agents:
   model: Claude Fable 5.2
 - name: OpenAI API
   model: GPT-6.3-Astra
-notes: Trained with unmodified Halo 1.3.0 scripts/training/sft.py (285.0s, 60 steps on 1x NVIDIA B200) and evaluated across
-  3 locked seeds in exact bfloat16 inside halo:blackwell-1.3.0 on 1x NVIDIA Blackwell RTX 5090 with zero edits outside competition/.
-  Every dataset example was verified programmatically by an exact Python state-machine with zero split overlap.
-limitations: TraceCheck evaluates single-trace logs up to 2,048 tokens with four invariants per protocol. Multi-file packet
-  captures above 16k tokens were not tested.
+notes: LoRA SFT ran with unmodified Halo 1.3.0 scripts/training/sft.py (285.0s, 60 steps on 1x Modal NVIDIA B200). Paired
+  3-seed evaluation was measured locally in exact bfloat16 inside halo:blackwell-1.3.0 on 1x NVIDIA RTX 5090 (32 GiB, 12,469.04s
+  using pinned PCIe expert streaming because full 52.8 GB bfloat16 weights exceed 32 GiB). run.hardware specifies 1x B200
+  (about 14 minutes) where all bfloat16 experts stay resident on GPU without streaming. Evaluator loads from ambient Hugging
+  Face cache or token when present and falls back to anonymous token=False.
+limitations: All 10 TraceCheck protocols instantiate a shared synthetic 4-invariant state-machine grammar (monotonic epoch,
+  lease deadline, quorum threshold, and durable watermark) with protocol-specific field names and single-trace logs up to
+  2,048 tokens. While verdict Macro-F1 (99.25%) and root-step localization (99.50%) nearly saturate, exact pre-fault committed-operation
+  counting remains harder at 81.89%. Organic multi-file production logs above 16k tokens were not tested.
 extra:
   model: thinkingmachines/Inkling-2-Mini
