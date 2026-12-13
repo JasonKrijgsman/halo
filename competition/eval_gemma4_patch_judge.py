@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Docker-free evaluator and paired gate tester for the Gemma 4 26B-A4B Patch Judge.
 
-Scores `[task + last check + final patch]` rows by `P("pass")` — the binary normalized probability
+Scores `[task + last check + final patch]` rows by `P("pass")` - the binary normalized probability
 assigned to token `"pass"` (id 4373) vs `"fail"` (id 33955) immediately after `<|turn>model\\n`.
 
 Supports two execution modes so it runs anywhere the public Halo image runs with ZERO Docker:
@@ -37,7 +37,8 @@ PASS_TOKEN_ID = 4373
 FAIL_TOKEN_ID = 33955
 BASE_MODEL_ID = "google/gemma-4-26B-A4B-it"
 BASE_MODEL_REVISION = "4d7ae4984b7db7de8f8457170b3f1a419ee76d52"
-PUBLIC_EVAL_HF_REPO = "JasonKrijgsman/halo-gemma4-patch-judge-eval"
+PUBLIC_EVAL_HF_REPO = "JasonKrijgsman/halo-gemma4-swe-posttrain"
+PUBLIC_EVAL_HF_SUBDIR = "patch_judge_v8"
 
 
 def render_gemma4_judge_prompt(messages: list[dict[str, str]]) -> str:
@@ -96,7 +97,8 @@ def load_eval_jsonl(dataset_arg: str) -> list[dict[str, Any]]:
     if "::" in dataset_arg:
         repo_id, filename = dataset_arg.split("::", 1)
     else:
-        repo_id, filename = PUBLIC_EVAL_HF_REPO, p.name
+        rel_name = dataset_arg.lstrip("/") if "/" in dataset_arg else f"{PUBLIC_EVAL_HF_SUBDIR}/{p.name}"
+        repo_id, filename = PUBLIC_EVAL_HF_REPO, rel_name
     url = f"https://huggingface.co/datasets/{repo_id}/resolve/main/{filename}"
     req = urllib.request.Request(url, headers={"User-Agent": "halo-patch-judge-eval/1.0"})
     with urllib.request.urlopen(req, timeout=120) as resp:
