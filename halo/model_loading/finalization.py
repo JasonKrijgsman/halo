@@ -14,7 +14,8 @@ from halo.model_loading.buffer_repair import apply_buffer_repairs, is_lightning_
 from halo.model_loading.external_tables import attach_external_tables
 from halo.model_loading.lazy_safetensors.conversion import dequantizes_loop_experts
 from halo.models.attention.layout import has_gated_delta_net_layers
-from halo.models.introspection.config_access import text_config
+from halo.models.families.gemma4 import apply_gemma4_patches
+from halo.models.introspection.config_access import model_type_matches, text_config
 from halo.models.introspection.module_tree import backbone_with_layers, decoder_layers, embedding_module
 from halo.models.kernel_warmups import warm_registered_kernels
 from halo.models.moe.family_specs import MODELOPT_QUANT_METHOD
@@ -129,6 +130,8 @@ def finalize_loaded_model(
     0), attaches external tables and warms the kernels the model's family registered and the q/k norm of its
     gated-delta-rule layers (rank-local, unfenced). A config claiming experts the load dequantized loses its
     ``quantization_config``."""
+    if model_type_matches(getattr(model, "config", None), "gemma4"):
+        apply_gemma4_patches()
     apply_buffer_repairs(model)
     drop_dequantized_quantization_config(model)
     _retie_shared_weights(model)
