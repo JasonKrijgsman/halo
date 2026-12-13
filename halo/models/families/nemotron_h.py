@@ -74,14 +74,30 @@ def _resolve_row_layout(seq_idx: torch.Tensor) -> _RowLayout:
 # Every Mamba layer of a forward and its recompute read one host copy of the row's boundaries.
 _row_layout = TensorMemo(_resolve_row_layout)
 
+_SEGSUM_MASK_CACHE: dict[tuple[torch.device, int], tuple[torch.Tensor, torch.Tensor]] = {}
+
+
+def _fast_segment_sum(input_tensor: torch.Tensor) -> torch.Tensor:
+    """``nemotron_modeling.segment_sum`` with cached ``(above_strict, above_diag)`` masks per ``(device, size)``."""
+    size = input_tensor.size(-1)
+    key = (input_tensor.device, size)
+    masks = _SEGSUM_MASK_CACHE.get(key)
+    if masks is None:
+        ones = torch.ones((size, size), device=input_tensor.device, dtype=torch.bool)
+        masks = (~torch.tril(ones, diagonal=-1), ~torch.tril(ones, diagonal=0))
+        _SEGSUM_MASK_CACHE[key] = masks
+    above_strict, above_diag = masks
+    expanded = input_tensor[..., None].expand(*input_tensor.size(), size).masked_fill(above_strict, 0.0)
+    return torch.cumsum(expanded, dim=-2).masked_fill(above_diag, -torch.inf)
+
 
 def _grouped_chunk_scan(hidden_states, dt, A, B, C, chunk_size, D, dt_bias, initial_states, dt_softplus, dt_limit):
-    """Upstream's chunk scan, with the state contractions per group, as a group's heads share B and C and upstream
-    copies them per head. Letters as upstream's: batch, chunk, l and s positions in a chunk, head, p head_dim, n state;
-    g a group and q a head within it. Returns the output and the state past the last chunk."""
+    """Upstream's chunk scan rewritten onto contiguous group-blocked batched ``torch.matmul`` contractions, avoiding
+    five 5D/6D ``torch.einsum`` calls per Mamba-2 layer and ``G.repeat_interleave(heads_per_group)`` expansion."""
     batch, length, heads, head_dim = hidden_states.shape
     groups, state_size = B.shape[2:]
     heads_per_group = heads // groups
+    qp = heads_per_group * head_dim
 
     dt = dt + dt_bias.to(dt.dtype)
     if dt_softplus:
@@ -100,33 +116,53 @@ def _grouped_chunk_scan(hidden_states, dt, A, B, C, chunk_size, D, dt_bias, init
     A = A.permute(0, 3, 1, 2)
     A_cumsum = torch.cumsum(A, dim=-1)
 
-    L = torch.exp(nemotron_modeling.segment_sum(A))
-    G = torch.einsum("bclgn,bcsgn->bclsg", C, B)
-    M = G.repeat_interleave(heads_per_group, dim=-1) * L.permute(0, 2, 3, 4, 1)
-    del G, L
-    y_diag = torch.einsum("bclsh,bcshp->bclhp", M, x)
-    del M
+    B_g = B.transpose(2, 3).contiguous()  # [B, chunks, groups, L, N]
+    C_g = C.transpose(2, 3).contiguous()  # [B, chunks, groups, L, N]
+    G_g = torch.matmul(C_g, B_g.transpose(-1, -2))  # [B, chunks, groups, L, S]
+    L_g = (
+        torch.exp(_fast_segment_sum(A))
+        .transpose(1, 2)
+        .reshape(batch, chunks, groups, heads_per_group, chunk_size, chunk_size)
+    )
+    M_h = (G_g.unsqueeze(3) * L_g).reshape(batch, chunks, heads, chunk_size, chunk_size)
+    del G_g, L_g
 
-    decay = torch.exp(A_cumsum[:, :, :, -1:] - A_cumsum).permute(0, 2, 3, 1)[..., None]
-    x_decay = (x * decay).reshape(batch, chunks, chunk_size, groups, heads_per_group, head_dim)
-    states = torch.einsum("bclgn,bclgqp->bcgqpn", B, x_decay).reshape(batch, chunks, heads, head_dim, state_size)
-    del x_decay
+    x_h = x.permute(0, 1, 3, 2, 4).contiguous()  # [B, chunks, heads, L, P]
+    y_diag = torch.matmul(M_h, x_h).transpose(2, 3)  # [B, chunks, L, heads, P]
+    del M_h
+
+    decay_h = torch.exp(A_cumsum[:, :, :, -1:] - A_cumsum).transpose(1, 2).unsqueeze(-1)  # [B, chunks, heads, L, 1]
+    x_decay_g = (
+        (x_h * decay_h)
+        .reshape(batch, chunks, groups, heads_per_group, chunk_size, head_dim)
+        .permute(0, 1, 2, 3, 5, 4)
+        .reshape(batch, chunks, groups, qp, chunk_size)
+    )
+    del x_h, decay_h
+    states = torch.matmul(x_decay_g, B_g).reshape(batch, chunks, heads, head_dim, state_size)
+    del x_decay_g, B_g
 
     previous = (
         torch.zeros_like(states[:, :1])
         if initial_states is None
         else initial_states[:, None].to(dtype=states.dtype, device=states.device)
     )
-    decay_chunk = nemotron_modeling.segment_sum(F.pad(A_cumsum[:, :, :, -1], (1, 0)))
-    joined = torch.cat([previous, states], dim=1)
-    new_states = torch.einsum("bzch,bzhpn->bchpn", torch.exp(decay_chunk).transpose(1, 3), joined)
+    w_chunk = torch.exp(_fast_segment_sum(F.pad(A_cumsum[:, :, :, -1], (1, 0))))  # [B, heads, chunks+1, chunks+1]
+    joined_h = (
+        torch.cat([previous, states], dim=1).transpose(1, 2).reshape(batch, heads, chunks + 1, head_dim * state_size)
+    )
+    new_states = (
+        torch.matmul(w_chunk, joined_h).reshape(batch, heads, chunks + 1, head_dim, state_size).transpose(1, 2)
+    )
+    del w_chunk, joined_h
     states, final_state = new_states[:, :-1], new_states[:, -1]
 
-    grouped_states = states.reshape(batch, chunks, groups, heads_per_group, head_dim, state_size)
+    states_g = states.reshape(batch, chunks, groups, qp, state_size).transpose(-1, -2)  # [B, chunks, groups, N, Q*P]
     y_off = (
-        torch.einsum("bclgn,bcgqpn->bclgqp", C, grouped_states).reshape(batch, chunks, chunk_size, heads, head_dim)
+        torch.matmul(C_g, states_g).transpose(2, 3).reshape(batch, chunks, chunk_size, heads, head_dim)
         * torch.exp(A_cumsum).permute(0, 2, 3, 1)[..., None]
     )
+    del C_g, states_g
 
     output = (y_diag + y_off).reshape(batch, -1, heads, head_dim) + residual
     return (output[:, :length] if pad_size > 0 else output), final_state
