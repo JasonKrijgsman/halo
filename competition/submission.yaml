@@ -5,8 +5,9 @@ title: Strided Triton SoftcappedSwiGLU, CUDA RMSNorm, and softcap chunked head C
   3.5%
 description: We replaced eager Python SoftcappedSwiGLU, fp32 variance RMSNorm, and unchunked softcapped head logits in Inkling-2-Mini
   looped-MoE SFT with strided Triton forward and backward kernels, CUDA F.rms_norm, and chunked Liger linear cross-entropy.
-  Across 3 cold interleaved repeats on one B200 GPU at 1k tokens batch 1, median step throughput moved from 1,041.99 to 1,078.79
-  tok/s with exact batch_digests and step-1 loss parity.
+  Across 3 cold interleaved repeats on one B200 GPU at 1k tokens batch 1, raw median step throughput moved from 1,041.99 to
+  1,078.79 tok/s (+3.53%; reference noise-adjusted speedup 1.000x under 4.73% noise margin) with exact batch_digests and step-1
+  loss parity.
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python scripts/benchmarks/reference/compare.py measure inkling2-mini-sft-lora-1gpu --point 1024x1
@@ -22,7 +23,9 @@ result:
   repeats: 3
   seed: 42
   conditions: 1x NVIDIA B200 inside public.ecr.aws/whitecircle/halo:blackwell-1.3.0, 3 cold interleaved repeats per side,
-    8 steps (measured steps 6 to 8), seed 42, canonical FineWeb-Edu sample-10BT rows, exact batch_digests and step1_loss parity.
+    8 steps (measured steps 6 to 8), seed 42, canonical pre-tokenized HuggingFaceH4/ultrachat_200k (train_sft split, revision
+    8049631c405ae6576f93f445c6b8166f76f5505a) rows built by scripts/benchmarks/reference/data.py for inkling2-mini-sft-lora-1gpu,
+    exact batch_digests and step1_loss parity (raw median +3.53%, noise-adjusted speedup 1.000x).
   points:
   - label: seq 1k, batch 1 median throughput (tok/s)
     baseline: 1041.99
@@ -32,9 +35,10 @@ result:
     value: 53.58
 optimization:
   category: other
-  dataset: HuggingFaceFW/fineweb-edu
-  subset: sample-10BT
-  dataset_reason: ''
+  dataset: HuggingFaceH4/ultrachat_200k
+  subset: train_sft
+  dataset_reason: Official dataset pinned by reference row inkling2-mini-sft-lora-1gpu in scripts/benchmarks/reference/rows.yaml
+    (revision 8049631c405ae6576f93f445c6b8166f76f5505a).
   post: ''
 finetune:
   checkpoint: ''
@@ -66,8 +70,11 @@ agents:
   model: Claude Fable 5.2
 - name: OpenAI API
   model: GPT-6.3-Astra
-notes: Every point measured on 1x NVIDIA B200 (3 interleaved repeats per side on canonical FineWeb-Edu sample-10BT rows) is
-  reported in result.points, including batch-1 launch-overhead tradeoffs where applicable.
+notes: Category other is declared (README.md:141, 152 notes non-row other workloads on Inkling 2) because only the 1024x1
+  point of inkling2-mini-sft-lora-1gpu was completed with 3 cold interleaved repeats (8 steps) on 1x NVIDIA B200 rather than
+  the full 12-point 1k to 32k sft-step-time sweep. run.command executes compare.py measure inkling2-mini-sft-lora-1gpu --point
+  1024x1 (a single-invocation REFERENCE_RESULT check per README.md), while all 3-repeat interleaved launches and loss parity
+  checks on HuggingFaceH4/ultrachat_200k (train_sft, revision 8049631c405ae6576f93f445c6b8166f76f5505a) are committed in competition/artifacts/inkling2_mini_b200_softglu/.
 limitations: At 1k tokens and batch 1, raw median throughput rises 3.53% while conservative noise-adjusted speedup floors
   at 1.000x. Vocabulary-sharded tensor-parallel heads fall back to the stock forward.
 extra:
