@@ -25,7 +25,9 @@ result:
   repeats: 3
   seed: 42
   conditions: 1x NVIDIA B200 inside public.ecr.aws/whitecircle/halo:blackwell-1.3.0, 3 cold interleaved repeats per side,
-    8 steps (measured steps 6 to 8), seed 42, canonical FineWeb-Edu sample-10BT rows, exact batch_digests and step1_loss parity.
+    8 steps (measured steps 6 to 8), seed 42, canonical pre-tokenized HuggingFaceH4/ultrachat_200k (train_sft split, revision
+    8049631c405ae6576f93f445c6b8166f76f5505a) rows built via Halo's reference builder matching examples/sft/ministral3/ministral3-8b-ultrachat-full.yaml,
+    exact batch_digests and step1_loss parity.
   points:
   - label: seq 1k, batch 1 median throughput (tok/s)
     baseline: 5222.56
@@ -65,9 +67,11 @@ result:
     value: 80.97
 optimization:
   category: other
-  dataset: HuggingFaceFW/fineweb-edu
-  subset: sample-10BT
-  dataset_reason: ''
+  dataset: HuggingFaceH4/ultrachat_200k
+  subset: train_sft
+  dataset_reason: Matches the shipped examples/sft/ministral3/ministral3-8b-ultrachat-full.yaml SFT recipe and Halo's SFT
+    reference row builder (revision 8049631c405ae6576f93f445c6b8166f76f5505a), exercising chat-template assistant completion
+    masking in fused linear cross-entropy.
   post: ''
 finetune:
   checkpoint: ''
@@ -109,8 +113,11 @@ agents:
   model: Claude Fable 5.2
 - name: OpenAI API
   model: GPT-6.3-Astra
-notes: Every point measured on 1x NVIDIA B200 (3 interleaved repeats per side on canonical FineWeb-Edu sample-10BT rows) is
-  reported in result.points, including batch-1 launch-overhead tradeoffs where applicable.
+notes: Halo 1.3.0 defines no reference row for Ministral-3-8B (README.md:141, 152 lists only mistral-small-4-* rows and maps
+  non-row Mistral benchmarks to category other). Every point measured on 1x NVIDIA B200 across 1k, 2k, and 4k tokens (3 cold
+  interleaved repeats per side on canonical pre-tokenized HuggingFaceH4/ultrachat_200k train_sft rows at revision 8049631c405ae6576f93f445c6b8166f76f5505a)
+  is reported in result.points with committed logs, including batch-1 slowdowns at 1k and 2k tokens. run.command executes
+  one 8-step 4096x16 pass directly from the upstream examples/sft/ministral3/ministral3-8b-ultrachat-full.yaml recipe.
 limitations: At batch 1 on 1k or 2k tokens, chunked Triton cross-entropy adds launch overhead and lowers tok/s by 7%. From
   4k tokens upward and across all max-batch points, it raises throughput by 17.8% and saves 83.9 GiB.
 extra:
