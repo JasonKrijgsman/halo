@@ -173,6 +173,7 @@ def resolve_eos_ids(tokenizer: Any) -> list[int]:
         ids.update(int(x) for x in tokenizer.eos_token_id)
     for tok_str in (
         "<|content_model_end_sampling|>",
+        "<|end_message|>",
         "<|end_of_turn|>",
         "<|endoftext|>",
         "<|turn_end|>",
@@ -344,6 +345,68 @@ def score_general_regression(
     return round(100.0 * correct / max(1, len(items)), 2)
 
 
+def install_pinned_expert_streamer(model: Any, has_peft: bool, resident_loop_layers: int = 10) -> None:
+    """Keep all non-expert weights + resident 3-pass looped experts on cuda:0 and DMA-stream outer experts via 1 pinned buffer pair."""
+    outer = model.base_model.model if has_peft else model
+    inner = outer.model
+    lm = inner.language_model
+
+    resident_set = set(range(6, 6 + resident_loop_layers))
+    pinned_banks: dict[int, tuple[torch.Tensor, torch.Tensor]] = {}
+    sample_gu: torch.Tensor | None = None
+    sample_dn: torch.Tensor | None = None
+
+    for idx, layer in enumerate(lm.layers):
+        if idx in resident_set:
+            continue
+        exp = layer.mlp.experts
+        c_gu = exp.gate_up_proj.detach().cpu().contiguous().pin_memory()
+        c_dn = exp.down_proj.detach().cpu().contiguous().pin_memory()
+        if sample_gu is None:
+            sample_gu, sample_dn = c_gu, c_dn
+        pinned_banks[idx] = (c_gu, c_dn)
+        exp._parameters["gate_up_proj"] = None
+        exp._parameters["down_proj"] = None
+
+    # Keep unused vision_tower on CPU to save ~0.8 GiB VRAM, move entire text backbone + LoRA + lm_head to cuda:0
+    vis = getattr(inner, "vision_tower", None)
+    if vis is not None:
+        inner.vision_tower = None
+    outer.to("cuda:0")
+    if vis is not None:
+        inner.vision_tower = vis
+
+    assert sample_gu is not None and sample_dn is not None
+    buf_gu = torch.nn.Parameter(torch.empty(sample_gu.shape, dtype=sample_gu.dtype, device="cuda:0"), requires_grad=False)
+    buf_dn = torch.nn.Parameter(torch.empty(sample_dn.shape, dtype=sample_dn.dtype, device="cuda:0"), requires_grad=False)
+
+    def _bind_stream(exp_mod: Any, cpu_gu: torch.Tensor, cpu_dn: torch.Tensor) -> None:
+        orig_fwd = exp_mod.forward
+
+        def _stream_fwd(hidden_states: torch.Tensor, top_k_index: torch.Tensor, top_k_weights: torch.Tensor) -> torch.Tensor:
+            buf_gu.data.copy_(cpu_gu, non_blocking=True)
+            buf_dn.data.copy_(cpu_dn, non_blocking=True)
+            exp_mod._parameters["gate_up_proj"] = buf_gu
+            exp_mod._parameters["down_proj"] = buf_dn
+            try:
+                return orig_fwd(hidden_states, top_k_index, top_k_weights)
+            finally:
+                exp_mod._parameters["gate_up_proj"] = None
+                exp_mod._parameters["down_proj"] = None
+
+        exp_mod.forward = _stream_fwd
+
+    for idx, (c_gu, c_dn) in pinned_banks.items():
+        _bind_stream(lm.layers[idx].mlp.experts, c_gu, c_dn)
+
+    free_b, tot_b = torch.cuda.mem_get_info(0)
+    print(
+        f"Pinned PCIe DMA expert streamer active: {len(resident_set)} looped layers resident on GPU, "
+        f"{len(pinned_banks)} outer layers streamed ({free_b / (1024**3):.2f}/{tot_b / (1024**3):.2f} GiB VRAM free).",
+        flush=True,
+    )
+
+
 def load_jsonl(path: Path, limit: int | None = None) -> list[dict[str, Any]]:
     rows = [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     return rows[:limit] if limit else rows
@@ -388,36 +451,27 @@ def main() -> int:
 
     apply_inkling2_patches()
     vram_bytes = torch.cuda.get_device_properties(0).total_memory if torch.cuda.is_available() else 0
-    if vram_bytes >= 48 * (1024**3):
-        dev_map: Any = "cuda"
-        max_mem = None
-    else:
-        import os as _os
-        torch.set_num_threads(min(16, _os.cpu_count() or 16))
-        free_b, _ = torch.cuda.mem_get_info(0) if torch.cuda.is_available() else (0, 0)
-        gpu_gib = max(14, int((free_b - 6 * (1024**3)) // (1024**3)))
-        dev_map = "auto"
-        max_mem = {0: f"{gpu_gib}GiB", "cpu": "78GiB"}
-    print(f"Loading Inkling-2-Mini ({base_id}) dequantized to bfloat16 (device_map={dev_map}, max_memory={max_mem})...", flush=True)
+    use_expert_streamer = torch.cuda.is_available() and vram_bytes < 56 * (1024**3)
+    dev_map: Any = "cpu" if use_expert_streamer else "cuda"
+    print(
+        f"Loading Inkling-2-Mini ({base_id}) dequantized to bfloat16 (device_map={dev_map}, streamer={use_expert_streamer})...",
+        flush=True,
+    )
     tokenizer = AutoTokenizer.from_pretrained(base_id, revision=base_rev, token=tok_arg)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = "<|endoftext|>"
     eos_ids = resolve_eos_ids(tokenizer)
 
     cfg = AutoConfig.from_pretrained(base_id, revision=base_rev, token=tok_arg)
-    load_kw: dict[str, Any] = {
-        "revision": base_rev,
-        "config": cfg,
-        "torch_dtype": torch.bfloat16,
-        "device_map": dev_map,
-        "attn_implementation": "eager",
-        "token": tok_arg,
-    }
-    if max_mem is not None:
-        load_kw["max_memory"] = max_mem
-        load_kw["offload_buffers"] = True
-        load_kw["offload_folder"] = "/tmp/inkling_base_offload"
-    base_model = AutoModelForImageTextToText.from_pretrained(base_id, **load_kw)
+    base_model = AutoModelForImageTextToText.from_pretrained(
+        base_id,
+        revision=base_rev,
+        config=cfg,
+        torch_dtype=torch.bfloat16,
+        device_map=dev_map,
+        attn_implementation="eager",
+        token=tok_arg,
+    )
     finalize_loaded_model(base_model)
     base_model.eval()
 
@@ -425,13 +479,12 @@ def main() -> int:
     has_peft = False
     if args.side in ("trained", "both"):
         print(f"Attaching trained TraceCheck LoRA adapter {trained_id}...", flush=True)
-        peft_kw: dict[str, Any] = {"adapter_name": "tracecheck", "token": tok_arg}
-        if max_mem is not None:
-            peft_kw["max_memory"] = max_mem
-            peft_kw["offload_folder"] = "/tmp/inkling_peft_offload"
-        model = PeftModel.from_pretrained(base_model, trained_id, **peft_kw)
+        model = PeftModel.from_pretrained(base_model, trained_id, adapter_name="tracecheck", token=tok_arg)
         model.eval()
         has_peft = True
+
+    if use_expert_streamer:
+        install_pinned_expert_streamer(model, has_peft=has_peft, resident_loop_layers=10)
 
     results: dict[str, Any] = {
         "protocol": proto["protocol_id"],
