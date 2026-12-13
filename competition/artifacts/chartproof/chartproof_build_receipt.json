@@ -1,0 +1,44 @@
+{
+  "dataset": "halo_muse_glimmer_chartproof_v1",
+  "image_resolution_px": [
+    336,
+    224
+  ],
+  "counts": {
+    "train": 480,
+    "dev": 120,
+    "test_unseen_charts": 300,
+    "test_general_regression_128": 128
+  },
+  "domains": {
+    "train": [
+      "dataloader_queue_starvation",
+      "envoy_upstream_5xx_rate",
+      "gpu_sm_thermal_throttle",
+      "nccl_allreduce_tail_p99",
+      "postgres_wal_fsync_stall",
+      "vllm_kv_cache_eviction"
+    ],
+    "dev": [
+      "ray_actor_heartbeat_lag",
+      "redis_aof_rewrite_latency"
+    ],
+    "test_unseen": [
+      "bwrap_sandbox_rss_headroom",
+      "triton_autotune_reg_spill"
+    ]
+  },
+  "leakage_audit": {
+    "domain_overlap_train_vs_test": 0,
+    "domain_overlap_dev_vs_test": 0,
+    "series_name_overlap_across_splits": 0,
+    "image_png_sha256_overlap_across_splits": 0,
+    "audited_png_charts_total": 900
+  },
+  "sha256": {
+    "train.jsonl": "a9e520a2e50ed019daa35dcffb5634a6eb125c18adc8047e06ff4c9ec643d66b",
+    "dev.jsonl": "cb94df304c816784a91be1e5dc25ac4f88701f8897eaa4a440525d212ccf5706",
+    "test_unseen_charts.jsonl": "50085b0ba8d48105c823cb3552a7a0c8a90e2c63fba9e9944c72c69ffa840577",
+    "test_general_regression_128.jsonl": "894d13d33044fc4a729bc58de7b9aa4c962d339ed77773a381b4b207422955ad"
+  }
+}

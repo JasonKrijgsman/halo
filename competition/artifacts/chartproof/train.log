@@ -1,0 +1,173 @@
+  5.45s/it]
+ 87%|████████▋ | 52/60 [04:43<00:43,  5.43s/it]
+ 88%|████████▊ | 53/60 [04:48<00:35,  5.07s/it]
+ 90%|█████████ | 54/60 [04:52<00:29,  4.86s/it]
+ 92%|█████████▏| 55/60 [04:56<00:23,  4.61s/it]
+                                               
+{'loss': '0.0001234', 'grad_norm': '0.02173', 'learning_rate': '3.618e-06', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 36709, 'num_attended_tokens_seen': '5.304e+05', 'entropy': '0.0007013', 'mean_token_accuracy': '1', 'epoch': '1.833'}
+
+ 92%|█████████▏| 55/60 [04:56<00:23,  4.61s/it]
+ 93%|█████████▎| 56/60 [05:01<00:18,  4.58s/it]
+ 95%|█████████▌| 57/60 [05:05<00:13,  4.50s/it]
+ 97%|█████████▋| 58/60 [05:09<00:08,  4.36s/it]
+ 98%|█████████▊| 59/60 [05:13<00:04,  4.35s/it]
+100%|██████████| 60/60 [05:17<00:00,  4.22s/it]
+                                               
+{'loss': '0.0001947', 'grad_norm': '0.02087', 'learning_rate': '1.015e-07', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 40012, 'num_attended_tokens_seen': '5.786e+05', 'entropy': '0.0009006', 'mean_token_accuracy': '1', 'epoch': '2'}
+
+100%|██████████| 60/60 [05:17<00:00,  4.22s/it][INFO|trainer.py:2957] 2026-12-13 01:08:54,552 >> 
+***** Running Evaluation *****
+[INFO|trainer.py:2959] 2026-12-13 01:08:54,552 >>   Num examples = 120
+[INFO|trainer.py:2962] 2026-12-13 01:08:54,552 >>   Batch size = 2
+[WARNING|logging.py:340] 2026-12-13 01:08:54,773 >> LANCZOS resample requires torchvision >= 0.27 and processing on CPU; it is not supported on CUDA or for torchvision < 0.27. Falling back to BICUBIC which approximates LANCZOS. To match the original model exactly, upgrade torchvision and move the tensors to CPU before resizing, or use a PIL backend image processor instead.
+[WARNING|logging.py:340] 2026-12-13 01:08:54,799 >> LANCZOS resample requires torchvision >= 0.27 and processing on CPU; it is not supported on CUDA or for torchvision < 0.27. Falling back to BICUBIC which approximates LANCZOS. To match the original model exactly, upgrade torchvision and move the tensors to CPU before resizing, or use a PIL backend image processor instead.
+
+
+  0%|          | 0/60 [00:00<?, ?it/s][A
+
+  3%|▎         | 2/60 [00:00<00:03, 15.38it/s][A
+
+  7%|▋         | 4/60 [00:00<00:05,  9.58it/s][A
+
+ 10%|█         | 6/60 [00:00<00:06,  8.48it/s][A
+
+ 12%|█▏        | 7/60 [00:00<00:06,  8.15it/s][A
+
+ 13%|█▎        | 8/60 [00:00<00:06,  7.97it/s][A
+
+ 15%|█▌        | 9/60 [00:01<00:06,  7.73it/s][A
+
+ 17%|█▋        | 10/60 [00:01<00:06,  7.61it/s][A
+
+ 18%|█▊        | 11/60 [00:01<00:06,  7.55it/s][A
+
+ 20%|██        | 12/60 [00:01<00:06,  7.50it/s][A
+
+ 22%|██▏       | 13/60 [00:01<00:06,  7.47it/s][A
+
+ 23%|██▎       | 14/60 [00:01<00:06,  7.45it/s][A
+
+ 25%|██▌       | 15/60 [00:01<00:06,  7.45it/s][A
+
+ 27%|██▋       | 16/60 [00:02<00:05,  7.59it/s][A
+
+ 28%|██▊       | 17/60 [00:02<00:05,  7.50it/s][A
+
+ 30%|███       | 18/60 [00:02<00:05,  7.50it/s][A
+
+ 32%|███▏      | 19/60 [00:02<00:05,  7.44it/s][A
+
+ 33%|███▎      | 20/60 [00:02<00:05,  7.46it/s][A
+
+ 35%|███▌      | 21/60 [00:02<00:05,  7.44it/s][A
+
+ 37%|███▋      | 22/60 [00:02<00:05,  7.44it/s][A
+
+ 38%|███▊      | 23/60 [00:02<00:04,  7.42it/s][A
+
+ 40%|████      | 24/60 [00:03<00:04,  7.55it/s][A
+
+ 42%|████▏     | 25/60 [00:03<00:04,  7.42it/s][A
+
+ 43%|████▎     | 26/60 [00:03<00:04,  7.48it/s][A
+
+ 45%|████▌     | 27/60 [00:03<00:04,  7.43it/s][A
+
+ 47%|████▋     | 28/60 [00:03<00:04,  7.44it/s][A
+
+ 48%|████▊     | 29/60 [00:03<00:04,  7.44it/s][A
+
+ 50%|█████     | 30/60 [00:03<00:04,  7.45it/s][A
+
+ 52%|█████▏    | 31/60 [00:04<00:03,  7.47it/s][A
+
+ 53%|█████▎    | 32/60 [00:04<00:03,  7.43it/s][A
+
+ 55%|█████▌    | 33/60 [00:04<00:03,  7.47it/s][A
+
+ 57%|█████▋    | 34/60 [00:04<00:03,  7.42it/s][A
+
+ 58%|█████▊    | 35/60 [00:04<00:03,  7.42it/s][A
+
+ 60%|██████    | 36/60 [00:04<00:03,  7.43it/s][A
+
+ 62%|██████▏   | 37/60 [00:04<00:03,  7.46it/s][A
+
+ 63%|██████▎   | 38/60 [00:04<00:02,  7.44it/s][A
+
+ 65%|██████▌   | 39/60 [00:05<00:02,  7.38it/s][A
+
+ 67%|██████▋   | 40/60 [00:05<00:02,  7.40it/s][A
+
+ 68%|██████▊   | 41/60 [00:05<00:02,  7.40it/s][A
+
+ 70%|███████   | 42/60 [00:05<00:02,  7.37it/s][A
+
+ 72%|███████▏  | 43/60 [00:05<00:02,  7.34it/s][A
+
+ 73%|███████▎  | 44/60 [00:05<00:02,  7.35it/s][A
+
+ 75%|███████▌  | 45/60 [00:05<00:02,  7.38it/s][A
+
+ 77%|███████▋  | 46/60 [00:06<00:01,  7.36it/s][A
+
+ 78%|███████▊  | 47/60 [00:06<00:01,  7.36it/s][A
+
+ 80%|████████  | 48/60 [00:06<00:01,  7.38it/s][A
+
+ 82%|████████▏ | 49/60 [00:06<00:01,  7.40it/s][A
+
+ 83%|████████▎ | 50/60 [00:06<00:01,  7.38it/s][A
+
+ 85%|████████▌ | 51/60 [00:06<00:01,  7.41it/s][A
+
+ 87%|████████▋ | 52/60 [00:06<00:01,  7.29it/s][A
+
+ 88%|████████▊ | 53/60 [00:06<00:00,  7.51it/s][A
+
+ 90%|█████████ | 54/60 [00:07<00:00,  7.33it/s][A
+
+ 92%|█████████▏| 55/60 [00:07<00:00,  7.27it/s][A
+
+ 93%|█████████▎| 56/60 [00:07<00:00,  7.35it/s][A
+
+ 95%|█████████▌| 57/60 [00:07<00:00,  7.41it/s][A
+
+ 97%|█████████▋| 58/60 [00:07<00:00,  7.42it/s][A
+
+ 98%|█████████▊| 59/60 [00:07<00:00,  7.24it/s][A
+
+100%|██████████| 60/60 [00:08<00:00,  6.36it/s][A
+                                               
+
+                                               
+[A{'eval_loss': '0.001151', 'eval_model_preparation_time': '0.0264', 'eval_runtime': '8.525', 'eval_samples_per_second': '14.08', 'eval_steps_per_second': '7.038', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 40012, 'eval_num_attended_tokens_seen': '5.786e+05', 'eval_entropy': '0.000817', 'eval_mean_token_accuracy': '0.9998', 'epoch': '2'}
+
+100%|██████████| 60/60 [05:26<00:00,  4.22s/it]
+
+100%|██████████| 60/60 [00:08<00:00,  6.36it/s][A
+
+                                               [A[INFO|tokenization_utils_base.py:3417] 2026-12-13 01:09:03,256 >> chat template saved in /mnt/halo/checkpoints/muse_glimmer_30b_chartproof/checkpoint-60/chat_template.jinja
+[INFO|tokenization_utils_base.py:2154] 2026-12-13 01:09:03,264 >> tokenizer config file saved in /mnt/halo/checkpoints/muse_glimmer_30b_chartproof/checkpoint-60/tokenizer_config.json
+[INFO|processing_utils.py:1257] 2026-12-13 01:09:03,485 >> chat template saved in /mnt/halo/checkpoints/muse_glimmer_30b_chartproof/checkpoint-60/chat_template.jinja
+[INFO|processing_utils.py:1278] 2026-12-13 01:09:03,488 >> processor saved in /mnt/halo/checkpoints/muse_glimmer_30b_chartproof/checkpoint-60/processor_config.json
+12/13/2026 01:09:04 - INFO - halo.checkpoint.parallel.adapters - Saved PEFT adapters to /mnt/halo/checkpoints/muse_glimmer_30b_chartproof/checkpoint-60
+12/13/2026 01:09:04 - INFO - halo.checkpoint.parallel.sidecars - ✓ Persisted LR scheduler to /mnt/halo/checkpoints/muse_glimmer_30b_chartproof/checkpoint-60
+[INFO|trainer.py:2003] 2026-12-13 01:09:04,397 >> 
+
+Training completed. Do not forget to share your model on huggingface.co/models =)
+
+
+
+                                               
+{'train_runtime': '327.6', 'train_samples_per_second': '2.93', 'train_steps_per_second': '0.183', 'train_loss': '0.028', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 40012, 'epoch': '2'}
+
+100%|██████████| 60/60 [05:27<00:00,  4.22s/it]
+100%|██████████| 60/60 [05:27<00:00,  5.46s/it]
+12/13/2026 01:09:04 - INFO - halo.entrypoints.script - SFT training completed successfully!
+
+/usr/local/lib/python3.12/dist-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing` is deprecated and will be removed in v6. Use `activation_checkpointing` instead.
+  warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+/usr/local/lib/python3.12/dist-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing_kwargs` is deprecated and will be removed in v6. Use `activation_checkpointing_kwargs` instead.
+  warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+[INFO|training_args.py:1845] 2026-12-13 01:03:09,661 >> PyTorch: setting up devices

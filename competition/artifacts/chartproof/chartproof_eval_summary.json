@@ -1,0 +1,93 @@
+{
+  "protocol": "halo_muse_glimmer_30b_chartproof_v1",
+  "base_model": "meta-models/Muse-Glimmer-30B",
+  "base_revision": "1297fd7dfeac4598948a5d15886968435c81c2b7",
+  "trained_checkpoint": "/mnt/halo/checkpoints/muse_glimmer_30b_chartproof/checkpoint-60",
+  "seeds": [
+    20261212,
+    20261213,
+    20261214
+  ],
+  "sides": {
+    "base": {
+      "count": 300,
+      "domains": [
+        "bwrap_sandbox_rss_headroom",
+        "triton_autotune_reg_spill"
+      ],
+      "joint_exact_chart_audit_accuracy_seeds_pct": [
+        99.67,
+        99.67,
+        99.67
+      ],
+      "joint_exact_chart_audit_accuracy_mean_pct": 99.67,
+      "verdict_macro_f1_seeds_pct": [
+        99.83,
+        99.83,
+        99.83
+      ],
+      "verdict_macro_f1_mean_pct": 99.83,
+      "breach_series_and_step_localization_mean_pct": 99.5,
+      "max_zone_exact_mean_pct": 99.67,
+      "general_regression_128_accuracy_pct": 100.0
+    },
+    "trained": {
+      "count": 300,
+      "domains": [
+        "bwrap_sandbox_rss_headroom",
+        "triton_autotune_reg_spill"
+      ],
+      "joint_exact_chart_audit_accuracy_seeds_pct": [
+        100.0,
+        100.0,
+        100.0
+      ],
+      "joint_exact_chart_audit_accuracy_mean_pct": 100.0,
+      "verdict_macro_f1_seeds_pct": [
+        100.0,
+        100.0,
+        100.0
+      ],
+      "verdict_macro_f1_mean_pct": 100.0,
+      "breach_series_and_step_localization_mean_pct": 100.0,
+      "max_zone_exact_mean_pct": 100.0,
+      "general_regression_128_accuracy_pct": 35.16
+    }
+  },
+  "causal_visual_grounding_ablation": {
+    "description": "Trained model evaluated with every 336x224 PNG chart replaced by a uniform white 336x224 image.",
+    "trained_real_chart_accuracy_mean_pct": 100.0,
+    "trained_blank_image_accuracy_pct": 4.33,
+    "visual_grounding_drop_pp": 95.67,
+    "paired_bootstrap_real_vs_blank": {
+      "mean_diff_pp": 95.64,
+      "ci95_low_pp": 93.0,
+      "ci95_high_pp": 97.67,
+      "p_two_sided": 0.0
+    },
+    "blank_metrics": {
+      "count": 300,
+      "domains": [
+        "bwrap_sandbox_rss_headroom",
+        "triton_autotune_reg_spill"
+      ],
+      "joint_exact_chart_audit_accuracy_seeds_pct": [
+        4.33
+      ],
+      "joint_exact_chart_audit_accuracy_mean_pct": 4.33,
+      "verdict_macro_f1_seeds_pct": [
+        28.72
+      ],
+      "verdict_macro_f1_mean_pct": 28.72,
+      "breach_series_and_step_localization_mean_pct": 14.0,
+      "max_zone_exact_mean_pct": 29.0
+    }
+  },
+  "paired_bootstrap_trained_vs_base": {
+    "mean_diff_pp": 0.33,
+    "ci95_low_pp": 0.0,
+    "ci95_high_pp": 1.0,
+    "p_two_sided": 0.727
+  },
+  "elapsed_seconds": 2134.47
+}

@@ -1,45 +1,55 @@
 # Submission
 
-<!-- One page at most. This file says in words what submission.yaml says in fields, so keep the two in step:
-update this file in the same commit as the manifest, and state no number here that the manifest does not hold. -->
-
 ## Track
 
-- Track: <!-- for example opt-gemma or ft-gpt-oss -->
-- Model: <!-- its Hub ID, for example openai/gpt-oss-20b: the same value as extra.model in submission.yaml -->
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
-- Team lead: <!-- @github-handle -->
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Track: `ft-meta`
+- Model: `meta-models/Muse-Glimmer-30B`
+- Best-use tracks: none
+- Team lead: `@JasonKrijgsman`
+- Branch of the public fork that holds the final code: `ft-meta-chartproof`
 
-## What changed and why
+## What we built and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+Observability alerts often attach rendered PNG charts without raw series numbers, requiring visual SLA breach localization.
+We built `ChartProof` in `competition/projects/chartproof/build_chartproof_dataset.py` with 900 `336x224` PNG charts and zero prompt y-values.
+Training spans 480 charts across 6 domains, and validation spans 120 charts across 2 disjoint domains.
+Testing holds out 300 charts in `triton_autotune_reg_spill` and `bwrap_sandbox_rss_headroom`.
+We trained `meta-models/Muse-Glimmer-30B` via Halo VLM SFT and verified visual grounding with a blank-image control.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+We evaluated base `meta-models/Muse-Glimmer-30B` and our Halo LoRA adapter across 3 locked seeds on 300 unseen examples.
+Paired bootstrap confidence interval is `+0.00` to `+1.00` pp with two-sided `p = 0.7270`.
+
+- Primary unseen split accuracy rose from `99.67%` on base to `100.00%` on trained, `+0.33` pp.
+- SLA verdict macro-F1: `99.83%` on base vs `100.00%` on trained.
+- Breaching-series and first-step visual localization: `99.50%` on base vs `100.00%` on trained.
+- Peak y-axis band visual classification: `99.67%` on base vs `100.00%` on trained.
+- General 128-item math/algebra/Python regression: `100.00%` on base vs `35.16%` on trained.
+- Causal blank-image ablation dropped trained accuracy from `100.00%` to `4.33%`, proving genuine visual chart perception.
 
 ## How to reproduce
 
+Train with unmodified Halo 1.3.0 on one `B200` GPU:
+
 ```bash
-# the one command from run.command in submission.yaml
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py competition/configs/muse-glimmer-30b-chartproof-lora.yaml --report_to=none
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+Run 3-seed paired evaluation on base and trained checkpoints:
+
+```bash
+python competition/projects/chartproof/evaluate.py --protocol competition/locks/chartproof.json --side both --output-dir /tmp/halo-chartproof-eval
+```
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+Base weights `meta-models/Muse-Glimmer-30B` at revision `1297fd7dfeac4598948a5d15886968435c81c2b7` trained with unmodified Halo 1.3.0.
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+Base Muse-Glimmer-30B hits a 99.67% ceiling on 4-band charts (+0.33 pp to 100.00%, p = 0.7270). Strict JSON output tuning lowers 96-token free-form text math regression from 100.00% to 35.16%.
 
 ## Acknowledgment
 
-<!-- Filled once per participant, after reading the Competition Terms and the README of this branch. -->
-
-- Rules read and accepted by: <!-- @github-handle, YYYY-MM-DD -->
+- Rules read and accepted by: `@JasonKrijgsman`, 2026-12-06
