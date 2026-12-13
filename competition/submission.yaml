@@ -9,12 +9,12 @@ description: Post-training of Qwen/Qwen3-4B-Instruct-2507 with unmodified Halo 1
   (0 repository or task overlap with any evaluation split) plus a matched 3,600-row Gemma-only control across 1,176 repositories
   (Arm A). On 1,201 unseen-repository diffs across 150 unseen repositories, deterministic exact log-probability AUROC rises
   from 0.5721 to 0.7131 (+0.1410 exact point gain; repository-cluster paired bootstrap mean +0.1452, 95% CI [+0.0976, +0.2067],
-  0/2,000 nonpositive bootstrap draws, two-sided add-one p<0.001; threshold-0.5 accuracy 50.54% to 76.27%; Brier 0.4822 to 0.1730), with 3 stochastic sensitivity seeds scoring
-  [0.5724, 0.5725, 0.5726] on base vs [0.7141, 0.7144, 0.7141] on Arm B. In the matched single-author versus multi-author
-  training comparison enabled by OpenRouter, Arm B beats single-author Arm A on unseen_150repos (0.7131 vs 0.7098), held-out
-  authors llama-3.3-70b-instruct, codestral-2508, and gpt-4.1-mini (0.8124 vs 0.7993; 382/392 = 97.45% negative class prevalence),
-  external124 (0.8747 vs 0.8425 AUROC; 51/248 vs 50/248 Best-of-3 resolved tasks), and general_regression_128 retention (47.66%
-  vs 10.16%, +37.50 percentage points higher general retention).
+  0/2,000 nonpositive bootstrap draws, two-sided add-one p<0.001; threshold-0.5 accuracy 50.54% to 76.27%; Brier 0.4822 to
+  0.1730), with 3 stochastic sensitivity seeds scoring [0.5724, 0.5725, 0.5726] on base vs [0.7141, 0.7144, 0.7141] on Arm
+  B. In the matched single-author versus multi-author training comparison enabled by OpenRouter, Arm B beats single-author
+  Arm A on unseen_150repos (0.7131 vs 0.7098), held-out authors llama-3.3-70b-instruct, codestral-2508, and gpt-4.1-mini (0.8124
+  vs 0.7993; 382/392 = 97.45% negative class prevalence), external124 (0.8747 vs 0.8425 AUROC; 51/248 vs 50/248 Best-of-3
+  resolved tasks), and general_regression_128 retention (47.66% vs 10.16%, +37.50 percentage points higher general retention).
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python competition/projects/patch_judge/evaluate.py --protocol competition/locks/patch_judge_4b.json --side both
@@ -99,7 +99,7 @@ finetune:
   eval_command: python competition/projects/patch_judge/evaluate.py --protocol competition/locks/patch_judge_4b.json --side
     both --output-dir /tmp/halo-patch-judge-eval
   eval_data: JasonKrijgsman/halo-qwen3-patch-judge-eval
-  post: ''
+  post: https://x.com/JasonKrijgsman/status/2132239114535948662
 partner:
   used: OpenRouter unified chat completions API (1,464 logged requests across two synthesis receipts, 5,615,632 prompt tokens,
     651,772 completion tokens, USD 2.24 total OpenRouter spend) synthesized multi-author candidate Python patches across qwen/qwen3-coder
@@ -111,7 +111,7 @@ partner:
     (51/248 vs 50/248), and general_regression_128 retention (47.66% vs 10.16%, +37.50 percentage points).
   url: https://huggingface.co/spaces/JasonKrijgsman/halo-qwen3-patch-judge-writeup
   video: ''
-final_review: false
+final_review: true
 trajectories:
 - https://huggingface.co/spaces/JasonKrijgsman/halo-qwen3-patch-judge-writeup/resolve/main/trajectories_ft_hf_patch_judge.tar.gz
 builds_on: []
