@@ -61,12 +61,12 @@ finetune:
   eval_command: python competition/projects/chartproof/evaluate.py --protocol competition/locks/chartproof.json --side both
     --output-dir /tmp/halo-chartproof-eval
   eval_data: JasonKrijgsman/halo-muse-glimmer-chartproof-eval
-  post: ''
+  post: https://x.com/JasonKrijgsman/status/2132239204834783539
 partner:
   used: ''
   url: ''
   video: ''
-final_review: false
+final_review: true
 trajectories:
 - https://huggingface.co/spaces/JasonKrijgsman/halo-muse-glimmer-chartproof-writeup/resolve/main/trajectories_ft_meta_chartproof.tar.gz
 builds_on: []
