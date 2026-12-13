@@ -87,14 +87,14 @@ finetune:
   eval_data: JasonKrijgsman/halo-gptoss-specclarify-eval
   post: ''
 partner:
-  used: Baseten Model APIs (https://inference.baseten.co/v1/chat/completions across deepseek-ai/DeepSeek-V4.1-Flash and openai/gpt-oss-120b,
+  used: 'Baseten Model APIs (https://inference.baseten.co/v1/chat/completions across deepseek-ai/DeepSeek-V4.1-Flash and openai/gpt-oss-120b,
     922 logged synthesis requests, 220,674 prompt tokens, 527,947 completion tokens, USD 0.68 logged cost in specclarify_build_receipt.json,
     868/1,020 = 85.1% deterministic value-and-omission audit pass rate, zero Dedicated Inference usage) rendered solver-sampled
     parameter sets into natural-language SRE and PR tickets (518/600 Baseten prose + 82/600 template fallback in train; 239/300
-    Baseten prose + 61/300 fallback in test_unseen_domains). On unseen domains, the Baseten-synthesized LoRA scored 299/300
-    correct on each seed (1 actionable failure) compared with 297/300 on each seed (2 actionable and 1 contradictory failure)
-    for the matched deterministic template-control LoRA (+2 items out of 300, +0.67 pp; task-level paired bootstrap 95% CI
-    [-0.67, +2.00] pp, p=0.429).
+    Baseten prose + 61/300 fallback in test_unseen_domains). The deterministic template-control LoRA scored 297/300 on each
+    seed, with nine pooled errors across three seeds: six actionable-configuration errors and three contradictory-pair errors.
+    On unseen domains, the Baseten-synthesized LoRA scored 299/300 correct on each seed (1 actionable-configuration failure
+    per seed; +2 items out of 300, +0.67 pp; task-level paired bootstrap 95% CI [-0.67, +2.00] pp, p=0.429).'
   url: https://huggingface.co/spaces/JasonKrijgsman/halo-gptoss-specclarify-writeup
   video: ''
 final_review: false
@@ -121,7 +121,8 @@ notes: Zero edits under halo/. Preserves live GptOss attention sinks (reset_sink
 limitations: Evaluated on integer-invariant infrastructure configuration schemas up to 2,048 context tokens. Both trained
   arms operate near the 300-item ceiling (299/300 vs 297/300 per seed), so the +2-item (+0.67 pp) advantage of Baseten prose
   over deterministic templates is not statistically distinguishable from zero at N=300 (p=0.429). Per-item prediction files
-  were not archived separately from specclarify_eval_summary.json.
+  were not archived separately from specclarify_eval_summary.json, so template-control regime errors are reported only as pooled
+  three-seed totals (6 actionable-configuration and 3 contradictory-pair errors across 900 evaluations).
 extra:
   model: openai/gpt-oss-20b
   training_seed: '20261212'
