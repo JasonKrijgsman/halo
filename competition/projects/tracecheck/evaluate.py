@@ -255,8 +255,11 @@ def evaluate_trace_split(
             txts = tokenizer.batch_decode(new_toks, skip_special_tokens=False)
             for t in txts:
                 preds_sorted.append(parse_tracecheck_json(t))
+            del enc, gen, new_toks
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
             print(
-                f"  [seed={sd} batch={b_idx}/{num_batches}] n={len(b_prompts)} gen_toks={new_toks.shape[1]} dt={time.monotonic()-t_b:.1f}s",
+                f"  [seed={sd} batch={b_idx}/{num_batches}] n={len(b_prompts)} dt={time.monotonic()-t_b:.1f}s",
                 flush=True,
             )
 
@@ -314,7 +317,7 @@ def score_general_regression(
     tokenizer: Any,
     items: list[dict[str, Any]],
     eos_ids: list[int],
-    batch_size: int = 64,
+    batch_size: int = 32,
 ) -> float:
     tokenizer.padding_side = "left"
     prompts = [
@@ -336,6 +339,9 @@ def score_general_regression(
         )
         new_toks = gen[:, enc["input_ids"].shape[1] :]
         outs = tokenizer.batch_decode(new_toks, skip_special_tokens=False)
+        del enc, gen, new_toks
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
         for txt, it in zip(outs, b_items):
             for think_end in ("<|end_message|>", "</think>"):
                 if think_end in txt and "<|content_thinking|>" in txt:
@@ -507,7 +513,7 @@ def main() -> int:
         has_peft = True
 
     if use_expert_streamer:
-        install_pinned_expert_streamer(model, has_peft=has_peft, resident_loop_layers=8)
+        install_pinned_expert_streamer(model, has_peft=has_peft, resident_loop_layers=6)
 
     results: dict[str, Any] = {
         "protocol": proto["protocol_id"],
