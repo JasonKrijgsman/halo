@@ -46,7 +46,14 @@ def parse_tracecheck_json(raw_text: str) -> dict[str, Any]:
             after = txt.rsplit(think_end, 1)[-1].strip()
             if "{" in after:
                 txt = after
-    for stop_tok in ("<|end_of_turn|>", "<|endoftext|>", "<|turn_end|>", "<|eot|>"):
+    for stop_tok in (
+        "<|content_model_end_sampling|>",
+        "<|end_message|>",
+        "<|end_of_turn|>",
+        "<|endoftext|>",
+        "<|turn_end|>",
+        "<|eot|>",
+    ):
         if stop_tok in txt:
             txt = txt.split(stop_tok, 1)[0].strip()
 
@@ -164,11 +171,29 @@ def resolve_eos_ids(tokenizer: Any) -> list[int]:
         ids.add(tokenizer.eos_token_id)
     elif isinstance(tokenizer.eos_token_id, list):
         ids.update(int(x) for x in tokenizer.eos_token_id)
-    for tok_str in ("<|end_of_turn|>", "<|endoftext|>", "<|turn_end|>", "<|eot|>"):
+    for tok_str in (
+        "<|content_model_end_sampling|>",
+        "<|end_of_turn|>",
+        "<|endoftext|>",
+        "<|turn_end|>",
+        "<|eot|>",
+    ):
         tid = tokenizer.convert_tokens_to_ids(tok_str)
         if isinstance(tid, int) and tid >= 0 and tid != getattr(tokenizer, "unk_token_id", None):
             ids.add(tid)
     return sorted(ids)
+
+
+def format_inkling_prompt(tokenizer: Any, msgs: list[dict[str, Any]]) -> str:
+    rendered = tokenizer.apply_chat_template(
+        msgs,
+        tokenize=False,
+        add_generation_prompt=True,
+        reasoning_effort="none",
+    )
+    if not rendered.endswith("<|message_model|>") and not rendered.endswith("<|content_text|>"):
+        rendered = rendered + "<|message_model|><|content_text|>"
+    return rendered
 
 
 @torch.no_grad()
@@ -186,14 +211,10 @@ def evaluate_trace_split(
 ) -> dict[str, Any]:
     tokenizer.padding_side = "left"
     prompts = [
-        tokenizer.apply_chat_template(
-            [m for m in r["messages"] if m["role"] != "assistant"],
-            tokenize=False,
-            add_generation_prompt=True,
-        )
+        format_inkling_prompt(tokenizer, [m for m in r["messages"] if m["role"] != "assistant"])
         for r in rows
     ]
-    device = next(model.parameters()).device
+    device = model.get_input_embeddings().weight.device
 
     seed_joint_accs: list[float] = []
     seed_f1s: list[float] = []
@@ -279,18 +300,14 @@ def score_general_regression(
     tokenizer: Any,
     items: list[dict[str, Any]],
     eos_ids: list[int],
-    batch_size: int = 8,
+    batch_size: int = 16,
 ) -> float:
     tokenizer.padding_side = "left"
     prompts = [
-        tokenizer.apply_chat_template(
-            [{"role": "user", "content": it["prompt"]}],
-            tokenize=False,
-            add_generation_prompt=True,
-        )
+        format_inkling_prompt(tokenizer, [{"role": "user", "content": it["prompt"]}])
         for it in items
     ]
-    device = next(model.parameters()).device
+    device = model.get_input_embeddings().weight.device
     correct = 0
     for start in range(0, len(prompts), batch_size):
         b_prompts = prompts[start : start + batch_size]
@@ -307,9 +324,16 @@ def score_general_regression(
         outs = tokenizer.batch_decode(new_toks, skip_special_tokens=False)
         for txt, it in zip(outs, b_items):
             for think_end in ("<|end_message|>", "</think>"):
-                if think_end in txt:
+                if think_end in txt and "<|content_thinking|>" in txt:
                     txt = txt.rsplit(think_end, 1)[-1]
-            for stop_tok in ("<|end_of_turn|>", "<|endoftext|>", "<|turn_end|>", "<|eot|>"):
+            for stop_tok in (
+                "<|content_model_end_sampling|>",
+                "<|end_message|>",
+                "<|end_of_turn|>",
+                "<|endoftext|>",
+                "<|turn_end|>",
+                "<|eot|>",
+            ):
                 if stop_tok in txt:
                     txt = txt.split(stop_tok, 1)[0]
             clean_txt = txt.replace(",", "")
@@ -334,6 +358,7 @@ def main() -> int:
     ap.add_argument("--trained-adapter", type=str, default=None)
     ap.add_argument("--output-dir", type=Path, required=True)
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--batch-size", type=int, default=None)
     ap.add_argument("--use-hf-auth", action="store_true")
     args = ap.parse_args()
 
@@ -359,25 +384,36 @@ def main() -> int:
     top_p = float(proto["top_p"])
     max_new = int(proto["max_new_tokens"])
     max_len = int(proto["max_length"])
-    bs = int(proto["batch_size"])
+    bs = int(args.batch_size or proto["batch_size"])
 
     apply_inkling2_patches()
-    print(f"Loading Inkling-2-Mini ({base_id}) dequantized to bfloat16...", flush=True)
+    vram_bytes = torch.cuda.get_device_properties(0).total_memory if torch.cuda.is_available() else 0
+    if vram_bytes >= 48 * (1024**3):
+        dev_map: Any = "cuda"
+        max_mem = None
+    else:
+        free_b, _ = torch.cuda.mem_get_info(0) if torch.cuda.is_available() else (0, 0)
+        gpu_gib = max(16, int((free_b - 2 * (1024**3)) // (1024**3)))
+        dev_map = "auto"
+        max_mem = {0: f"{gpu_gib}GiB", "cpu": "72GiB"}
+    print(f"Loading Inkling-2-Mini ({base_id}) dequantized to bfloat16 (device_map={dev_map}, max_memory={max_mem})...", flush=True)
     tokenizer = AutoTokenizer.from_pretrained(base_id, revision=base_rev, token=tok_arg)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = "<|endoftext|>"
     eos_ids = resolve_eos_ids(tokenizer)
 
     cfg = AutoConfig.from_pretrained(base_id, revision=base_rev, token=tok_arg)
-    base_model = AutoModelForImageTextToText.from_pretrained(
-        base_id,
-        revision=base_rev,
-        config=cfg,
-        torch_dtype=torch.bfloat16,
-        device_map="cuda",
-        attn_implementation="eager",
-        token=tok_arg,
-    )
+    load_kw: dict[str, Any] = {
+        "revision": base_rev,
+        "config": cfg,
+        "torch_dtype": torch.bfloat16,
+        "device_map": dev_map,
+        "attn_implementation": "eager",
+        "token": tok_arg,
+    }
+    if max_mem is not None:
+        load_kw["max_memory"] = max_mem
+    base_model = AutoModelForImageTextToText.from_pretrained(base_id, **load_kw)
     finalize_loaded_model(base_model)
     base_model.eval()
 
