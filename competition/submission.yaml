@@ -9,7 +9,7 @@ description: Post-training of Qwen/Qwen3-4B-Instruct-2507 with unmodified Halo 1
   (0 repository or task overlap with any evaluation split) plus a matched 3,600-row Gemma-only control across 1,176 repositories
   (Arm A). On 1,201 unseen-repository diffs across 150 unseen repositories, deterministic exact log-probability AUROC rises
   from 0.5721 to 0.7131 (+0.1410 exact point gain; repository-cluster paired bootstrap mean +0.1452, 95% CI [+0.0976, +0.2067],
-  p<0.0005; threshold-0.5 accuracy 50.54% to 76.27%; Brier 0.4822 to 0.1730), with 3 stochastic sensitivity seeds scoring
+  0/2,000 nonpositive bootstrap draws, two-sided add-one p<0.001; threshold-0.5 accuracy 50.54% to 76.27%; Brier 0.4822 to 0.1730), with 3 stochastic sensitivity seeds scoring
   [0.5724, 0.5725, 0.5726] on base vs [0.7141, 0.7144, 0.7141] on Arm B. In the matched single-author versus multi-author
   training comparison enabled by OpenRouter, Arm B beats single-author Arm A on unseen_150repos (0.7131 vs 0.7098), held-out
   authors llama-3.3-70b-instruct, codestral-2508, and gpt-4.1-mini (0.8124 vs 0.7993; 382/392 = 97.45% negative class prevalence),
