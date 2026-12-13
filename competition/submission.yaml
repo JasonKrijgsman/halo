@@ -12,10 +12,11 @@ description: 'Post-training of mistralai/Ministral-3-8B-Instruct-2512-BF16 with 
   abstention pairs via Nebius Token Factory (Qwen/Qwen3-30B-A3B-Instruct-2507 generator audited by openai/gpt-oss-120b across
   1,428 API calls). Training a language-tower-scoped rank-16 LoRA (0 vision/projector keys) lifts pooled 3-seed unseen-library
   joint grounded accuracy from 472/654 (72.17%) on base to 545/654 (83.33%, +11.16 percentage points; page-cluster bootstrap
-  mean +11.09 pp, 95% CI [+6.41, +16.14] pp, 0/2,000 nonpositive bootstrap draws, two-sided add-one p<0.001), halves abstention hallucinations from 12/207 (5.80%) to 6/207 (2.90%),
-  and shows that the Nebius-enabled synthesis recipe outperformed our matched deterministic template-control recipe on the
-  identical Firecrawl corpus by +20.18 percentage points (545/654 = 83.33% vs 413/654 = 63.15%; bootstrap mean +20.21 pp,
-  95% CI [+14.58, +26.45] pp, 0/2,000 nonpositive bootstrap draws, two-sided add-one p<0.001).'
+  mean +11.09 pp, 95% CI [+6.41, +16.14] pp, 0/2,000 nonpositive bootstrap draws, two-sided add-one p<0.001), halves abstention
+  hallucinations from 12/207 (5.80%) to 6/207 (2.90%), and shows that the Nebius-enabled synthesis recipe outperformed our
+  matched deterministic template-control recipe on the identical Firecrawl corpus by +20.18 percentage points (545/654 = 83.33%
+  vs 413/654 = 63.15%; bootstrap mean +20.21 pp, 95% CI [+14.58, +26.45] pp, 0/2,000 nonpositive bootstrap draws, two-sided
+  add-one p<0.001).'
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python competition/projects/docproof/evaluate.py --protocol competition/locks/docproof.json --side both --output-dir
@@ -87,7 +88,7 @@ finetune:
   eval_command: python competition/projects/docproof/evaluate.py --protocol competition/locks/docproof.json --side both --output-dir
     /tmp/halo-docproof-eval
   eval_data: JasonKrijgsman/halo-ministral3-docproof-eval
-  post: ''
+  post: https://x.com/JasonKrijgsman/status/2132239042620326161
 partner:
   used: Firecrawl (/v2/scrape with onlyMainContent=true across 203 official Python documentation URLs, 200 logged scrape credits
     in docproof_build_receipt.json plus 3 pre-cached smoke-test pages; 200-URL comparison against stdlib HTMLParser plain-text
@@ -98,7 +99,7 @@ partner:
     corpus).
   url: https://huggingface.co/spaces/JasonKrijgsman/halo-ministral3-docproof-writeup
   video: ''
-final_review: false
+final_review: true
 trajectories:
 - https://huggingface.co/spaces/JasonKrijgsman/halo-ministral3-docproof-writeup/resolve/main/trajectories_ft_ministral_docproof.tar.gz
 builds_on: []
@@ -120,9 +121,9 @@ agents:
   model: GPT-6.3-Astra
 notes: Zero edits under halo/. Regex lora_target_modules scopes adapters strictly to language_model linear layers (verified
   0 vision/projector keys across 476 saved adapter tensors) so Pixtral multimodal weights remain bit-exact. Unrounded pooled
-  counts on test_unseen_libs (218 items x 3 seeds = 654 evaluations) are 472/654 (72.17%) for base, 413/654 (63.15%) for
-  deterministic template control, and 545/654 (83.33%) for the submitted Nebius-enabled synthesis adapter; the historical
-  docproof_eval_summary.json file averaged the three 2-decimal-rounded seed percentages (83.03, 83.49, 83.49) to 83.34%.
+  counts on test_unseen_libs (218 items x 3 seeds = 654 evaluations) are 472/654 (72.17%) for base, 413/654 (63.15%) for deterministic
+  template control, and 545/654 (83.33%) for the submitted Nebius-enabled synthesis adapter; the historical docproof_eval_summary.json
+  file averaged the three 2-decimal-rounded seed percentages (83.03, 83.49, 83.49) to 83.34%.
 limitations: Evaluated on English Python library documentation excerpts up to 4,096 context tokens. Raw HTML pages from the
   200-URL Firecrawl comparison were not cached to disk, and stdlib HTMLParser stripped <code> tags without mapping them to
   Markdown backticks, so part of the 13.635 vs 10.97 code-identifier span difference reflects backtick-delimited single-token
