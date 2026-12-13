@@ -4,10 +4,10 @@ partner_tracks: []
 title: Fused 262k-vocab softcapped chunked head cross-entropy cuts Gemma 4 26B-A4B 1k batch-1 peak VRAM from 50.34 to 48.70
   GiB on 1x B200
 description: We routed Gemma4ForConditionalGeneration and Gemma4ForCausalLM training forwards with final_logit_softcapping=30.0
-  through chunked LigerFusedLinearCrossEntropyFunction instead of materializing [B*S, 262144] fp32 logits. Across 3 cold
-  interleaved repeats on one B200 GPU at 1k tokens and batch 1, peak allocated VRAM drops by 1.63 GiB from unrounded peak
-  allocations (50.34 to 48.70 GiB displayed; 50.3350 minus 48.7049 = 1.6301 GiB) with passing batch_digests and step-1 loss
-  checks, while batch-1 Triton chunking overhead lowers median throughput from 6,354.39 to 5,476.97 tok/s (0.862x).
+  through chunked LigerFusedLinearCrossEntropyFunction instead of materializing [B*S, 262144] fp32 logits. Across 3 cold interleaved
+  repeats on one B200 GPU at 1k tokens and batch 1, peak allocated VRAM drops by 1.63 GiB from unrounded peak allocations
+  (50.34 to 48.70 GiB displayed; 50.3350 minus 48.7049 = 1.6301 GiB) with passing batch_digests and step-1 loss checks, while
+  batch-1 Triton chunking overhead lowers median throughput from 6,354.39 to 5,476.97 tok/s (0.862x).
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: torchrun --standalone --nproc_per_node=1 scripts/training/sft.py examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml
@@ -59,7 +59,7 @@ partner:
   used: ''
   url: ''
   video: ''
-final_review: false
+final_review: true
 trajectories:
 - https://huggingface.co/spaces/JasonKrijgsman/halo-opt-gemma-head-softcap-writeup/resolve/main/trajectories_opt_gemma_redacted.tar.gz
 builds_on: []
