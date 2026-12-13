@@ -3,16 +3,19 @@ track: ft-mistral
 partner_tracks:
 - firecrawl
 - nebius
-title: Firecrawl and Nebius Token Factory SFT lifts Ministral-3-8B unseen-library citation-grounded QA from 72.17% to 83.34%
+title: Firecrawl and Nebius Token Factory SFT lifts Ministral-3-8B unseen-library citation-grounded QA from 72.17% to 83.33%
 description: 'Post-training of mistralai/Ministral-3-8B-Instruct-2512-BF16 with unmodified Halo 1.3.0 (0 edits under halo/)
   for citation-grounded technical documentation QA and calibrated abstention (DocProof). Official documentation across 16
   Python libraries (10 train, 2 dev, 4 strictly unseen test libraries: pandas, aiohttp, rich, alembic) was extracted into
-  structured Markdown via Firecrawl (1.243x code-identifier span yield and 38.0x inline-code retention vs raw HTML across
-  200 URLs) and synthesized into solver-audited grounded QA and adversarial abstention pairs via Nebius Token Factory (Qwen/Qwen3-30B-A3B-Instruct-2507
-  generator audited by openai/gpt-oss-120b). Training a language-tower-scoped rank-16 LoRA (0 vision/projector keys) lifts
-  3-seed unseen-library joint grounded accuracy from 72.17% to 83.34% (+11.17 pp, p<0.0001), cuts abstention hallucinations
-  by 50% (5.80% to 2.90%), and outperforms a matched template-control LoRA on the same Firecrawl corpus by +20.19 pp (83.34%
-  vs 63.15%, p<0.0001).'
+  structured Markdown via Firecrawl /v2/scrape (13.635 vs 10.97 code-identifier spans per page, 1.243x yield across 200 matched
+  URLs compared with stdlib HTMLParser plain-text extraction) and synthesized into verifier-audited grounded QA and adversarial
+  abstention pairs via Nebius Token Factory (Qwen/Qwen3-30B-A3B-Instruct-2507 generator audited by openai/gpt-oss-120b across
+  1,428 API calls). Training a language-tower-scoped rank-16 LoRA (0 vision/projector keys) lifts pooled 3-seed unseen-library
+  joint grounded accuracy from 472/654 (72.17%) on base to 545/654 (83.33%, +11.16 percentage points; page-cluster bootstrap
+  mean +11.09 pp, 95% CI [+6.41, +16.14] pp, p<0.0005), halves abstention hallucinations from 12/207 (5.80%) to 6/207 (2.90%),
+  and shows that the Nebius-enabled synthesis recipe outperformed our matched deterministic template-control recipe on the
+  identical Firecrawl corpus by +20.18 percentage points (545/654 = 83.33% vs 413/654 = 63.15%; bootstrap mean +20.21 pp,
+  95% CI [+14.58, +26.45] pp, p<0.0005).'
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python competition/projects/docproof/evaluate.py --protocol competition/locks/docproof.json --side both --output-dir
@@ -25,41 +28,46 @@ result:
   metric: unseen-library joint citation-grounded QA and abstention accuracy
   unit: '%'
   baseline: 72.17
-  value: 83.34
+  value: 83.33
   repeats: 3
   seed: 20261212
   conditions: Single-pass paired evaluation of unmodified mistralai/Ministral-3-8B-Instruct-2512-BF16 (Mistral3ForConditionalGeneration,
     disable_adapter) and language-tower rank-16 LoRA across 3 locked seeds (20261212, 20261213, 20261214, temperature=0.2,
-    top_p=0.95) on 218 instances from 4 completely unseen Python libraries (pandas, aiohttp, rich, alembic; 0 library overlap
-    with train or dev), requiring both exact 3-way status match and verbatim character-level substring + answer evidence verification.
+    top_p=0.95, batch_size=8, max_length=4096, max_new_tokens=160) on 218 instances per seed (654 pooled evaluations) from
+    4 unseen Python libraries (pandas, aiohttp, rich, alembic; 0 library overlap with train or dev), requiring exact 3-way
+    status match, exact supporting span ID match, and normalized answer symbol verification. Headline percentages are computed
+    from unrounded pooled exact counts (472/654 = 72.17% vs 545/654 = 83.33%).
   points:
-  - label: test_unseen_libs joint grounded accuracy 3-seed mean (%)
+  - label: test_unseen_libs joint grounded accuracy pooled 3-seed exact ratio (%, 472/654 vs 545/654)
     baseline: 72.17
-    value: 83.34
-  - label: test_unseen_libs joint grounded accuracy seed 20261212 (%)
+    value: 83.33
+  - label: test_unseen_libs joint grounded accuracy seed 20261212 (%, 159/218 vs 181/218)
     baseline: 72.94
     value: 83.03
-  - label: test_unseen_libs joint grounded accuracy seed 20261213 (%)
+  - label: test_unseen_libs joint grounded accuracy seed 20261213 (%, 158/218 vs 182/218)
     baseline: 72.48
     value: 83.49
-  - label: test_unseen_libs joint grounded accuracy seed 20261214 (%)
+  - label: test_unseen_libs joint grounded accuracy seed 20261214 (%, 155/218 vs 182/218)
     baseline: 71.1
     value: 83.49
-  - label: causal Nebius Token Factory ablation vs template-control LoRA (%)
+  - label: Nebius-enabled synthesis recipe vs matched deterministic template-control LoRA (%, 413/654 vs 545/654)
     baseline: 63.15
-    value: 83.34
-  - label: non-abstain verbatim proof-span accuracy (%)
+    value: 83.33
+  - label: non-abstain verbatim proof-span accuracy (%, 387/447 vs 409/447)
     baseline: 86.58
     value: 91.5
-  - label: abstain hallucination error rate (%, lower is better)
+  - label: abstain hallucination error rate (%, 12/207 vs 6/207, lower is better)
     baseline: 5.8
     value: 2.9
   - label: 3-way status classification Macro-F1 (%)
     baseline: 98.26
     value: 98.94
-  - label: Firecrawl vs raw HTML code-identifier span yield per page (200 URLs)
-    baseline: 18.02
-    value: 22.39
+  - label: general_regression_128 greedy accuracy (%, 23/128 vs 21/128, max_new_tokens=24)
+    baseline: 17.97
+    value: 16.41
+  - label: Firecrawl vs stdlib HTMLParser code-identifier spans per page (200 matched URLs, max 18 spans/page)
+    baseline: 10.97
+    value: 13.635
 optimization:
   category: ''
   dataset: ''
@@ -81,11 +89,13 @@ finetune:
   eval_data: JasonKrijgsman/halo-ministral3-docproof-eval
   post: ''
 partner:
-  used: Firecrawl (/v1/scrape with onlyMainContent=true across 203 official Python documentation URLs, ~406 credits; 200-URL
-    raw-HTML ablation proved 1.243x code-identifier span yield and 38.0x inline-code backtick preservation); Nebius Token
-    Factory (Qwen/Qwen3-30B-A3B-Instruct-2507 QA/abstention generator paired with openai/gpt-oss-120b verifier across 1,500+
-    API calls for USD 1.07 total spend; causal ablation proved +20.19 pp unseen-library accuracy over deterministic template
-    synthesis on the identical Firecrawl corpus).
+  used: Firecrawl (/v2/scrape with onlyMainContent=true across 203 official Python documentation URLs, 200 logged scrape credits
+    in docproof_build_receipt.json plus 3 pre-cached smoke-test pages; 200-URL comparison against stdlib HTMLParser plain-text
+    extraction recorded 13.635 vs 10.97 code-identifier spans per page, 1.243x yield); Nebius Token Factory (Qwen/Qwen3-30B-A3B-Instruct-2507
+    QA/abstention generator paired with openai/gpt-oss-120b verifier across 1,428 API calls, 2,401,184 prompt tokens, and
+    237,319 completion tokens for USD 1.07 total cost; the Nebius-enabled synthesis recipe outperformed our matched deterministic
+    template-control recipe by +20.18 percentage points, 545/654 = 83.33% vs 413/654 = 63.15%, on the identical Firecrawl
+    corpus).
   url: https://huggingface.co/spaces/JasonKrijgsman/halo-ministral3-docproof-writeup
   video: ''
 final_review: false
@@ -95,6 +105,7 @@ builds_on: []
 writeup: https://huggingface.co/spaces/JasonKrijgsman/halo-ministral3-docproof-writeup
 artifacts:
 - competition/artifacts/docproof/docproof_eval_summary.json
+- competition/artifacts/docproof/docproof_unrounded_recount.json
 - competition/artifacts/docproof/docproof_build_receipt.json
 - competition/artifacts/docproof/firecrawl_vs_raw_html_ablation.json
 - competition/artifacts/docproof/train_nebius.log
@@ -108,8 +119,14 @@ agents:
 - name: OpenAI API
   model: GPT-6.3-Astra
 notes: Zero edits under halo/. Regex lora_target_modules scopes adapters strictly to language_model linear layers (verified
-  0 vision/projector keys across 476 saved adapter tensors) so Pixtral multimodal weights remain bit-exact.
-limitations: Evaluated on English Python library documentation excerpts up to 4,096 context tokens.
+  0 vision/projector keys across 476 saved adapter tensors) so Pixtral multimodal weights remain bit-exact. Unrounded pooled
+  counts on test_unseen_libs (218 items x 3 seeds = 654 evaluations) are 472/654 (72.17%) for base, 413/654 (63.15%) for
+  deterministic template control, and 545/654 (83.33%) for the submitted Nebius-enabled synthesis adapter; the historical
+  docproof_eval_summary.json file averaged the three 2-decimal-rounded seed percentages (83.03, 83.49, 83.49) to 83.34%.
+limitations: Evaluated on English Python library documentation excerpts up to 4,096 context tokens. Raw HTML pages from the
+  200-URL Firecrawl comparison were not cached to disk, and stdlib HTMLParser stripped <code> tags without mapping them to
+  Markdown backticks, so part of the 13.635 vs 10.97 code-identifier span difference reflects backtick-delimited single-token
+  symbols alongside format-neutral function signatures and parameter assignments.
 extra:
   model: mistralai/Ministral-3-8B-Instruct-2512-BF16
   training_seed: '20261212'

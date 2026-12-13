@@ -1,0 +1,84 @@
+{
+  "protocol": "halo_ministral3_8b_docproof_v1",
+  "source_artifact": "competition/artifacts/docproof/docproof_eval_summary.json",
+  "note": "Exact integer recovery from 2-decimal rounded per-seed percentages on N=218 unseen-library items (bijective: every reported percentage maps to a unique integer in 0..218). Eliminates double-rounding where (83.03 + 83.49 + 83.49)/3 rounded to 83.34% instead of 545/654 = 83.33%.",
+  "items_per_seed": 218,
+  "non_abstain_items_per_seed": 149,
+  "abstain_items_per_seed": 69,
+  "seeds": [
+    20261212,
+    20261213,
+    20261214
+  ],
+  "total_pooled_evaluations": 654,
+  "arms": {
+    "base": {
+      "joint_grounded_correct_per_seed": [
+        159,
+        158,
+        155
+      ],
+      "joint_grounded_total_correct": 472,
+      "joint_grounded_pooled_pct_exact": 72.171254,
+      "joint_grounded_pooled_pct_2dp": 72.17,
+      "non_abstain_span_total_correct_of_447": 387,
+      "non_abstain_span_pct_2dp": 86.58,
+      "abstain_hallucinations_total_of_207": 12,
+      "abstain_hallucination_rate_pct_2dp": 5.8
+    },
+    "template_control_ablation": {
+      "train_rows": 546,
+      "joint_grounded_correct_per_seed": [
+        134,
+        141,
+        138
+      ],
+      "joint_grounded_total_correct": 413,
+      "joint_grounded_pooled_pct_exact": 63.149847,
+      "joint_grounded_pooled_pct_2dp": 63.15,
+      "non_abstain_span_total_correct_of_447": 378,
+      "non_abstain_span_pct_2dp": 84.56,
+      "abstain_hallucinations_total_of_207": 6,
+      "abstain_hallucination_rate_pct_2dp": 2.9
+    },
+    "trained_nebius_synthesis": {
+      "train_rows": 546,
+      "joint_grounded_correct_per_seed": [
+        181,
+        182,
+        182
+      ],
+      "joint_grounded_total_correct": 545,
+      "joint_grounded_pooled_pct_exact": 83.333333,
+      "joint_grounded_pooled_pct_2dp": 83.33,
+      "non_abstain_span_total_correct_of_447": 409,
+      "non_abstain_span_pct_2dp": 91.5,
+      "abstain_hallucinations_total_of_207": 6,
+      "abstain_hallucination_rate_pct_2dp": 2.9
+    }
+  },
+  "comparisons": {
+    "trained_minus_base": {
+      "correct_diff_of_654": 73,
+      "diff_pp_exact": 11.16208,
+      "diff_pp_2dp": 11.16,
+      "page_cluster_bootstrap_mean_diff_pp": 11.09,
+      "page_cluster_bootstrap_ci95_pp": [
+        6.41,
+        16.14
+      ],
+      "p_two_sided": 0.0
+    },
+    "trained_minus_template_control": {
+      "correct_diff_of_654": 132,
+      "diff_pp_exact": 20.183486,
+      "diff_pp_2dp": 20.18,
+      "page_cluster_bootstrap_mean_diff_pp": 20.21,
+      "page_cluster_bootstrap_ci95_pp": [
+        14.58,
+        26.45
+      ],
+      "p_two_sided": 0.0
+    }
+  }
+}
