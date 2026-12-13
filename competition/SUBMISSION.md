@@ -50,8 +50,7 @@ Nothing outside Halo 1.3.0, PyTorch, Triton, and Liger Kernel already shipped in
 
 ## Limits
 
-At batch 1 on 1k or 2k tokens, chunked Triton cross-entropy adds kernel launch overhead and lowers throughput by about 7% (`0.929x` and `0.926x`).
-At 4k batch 1 (`1.074x`) and across all high-batch points (`1024x64`, `2048x32`, and `4096x16`), it raises throughput by 17.2% to 17.8% and saves 83.88 GiB of peak allocated VRAM; sequence lengths of 8k to 32k were not benchmarked.
+At batch 1, throughput decreased by about 7% at 1k and 2k tokens and increased by 7.37% at 4k tokens, with no measured change in peak allocated VRAM. Across the three measured high-batch operating points (1024x64, 2048x32, and 4096x16), throughput increased by 17.2% to 17.8% and peak allocated VRAM decreased by 83.88 GiB. Sequence lengths above 4k were not benchmarked.
 
 ## Acknowledgment
 

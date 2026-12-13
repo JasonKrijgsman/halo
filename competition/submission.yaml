@@ -118,7 +118,9 @@ notes: Halo 1.3.0 defines no reference row for Ministral-3-8B (README.md:141, 15
   interleaved repeats per side on canonical pre-tokenized HuggingFaceH4/ultrachat_200k train_sft rows at revision 8049631c405ae6576f93f445c6b8166f76f5505a)
   is reported in result.points with committed logs, including batch-1 slowdowns at 1k and 2k tokens. run.command executes
   one 8-step 4096x16 pass directly from the upstream examples/sft/ministral3/ministral3-8b-ultrachat-full.yaml recipe.
-limitations: At batch 1 on 1k or 2k tokens, chunked Triton cross-entropy adds launch overhead and lowers tok/s by 7%. From
-  4k tokens upward and across all max-batch points, it raises throughput by 17.8% and saves 83.9 GiB.
+limitations: At batch 1, throughput decreased by about 7% at 1k and 2k tokens and increased by 7.37% at 4k tokens, with no
+  measured change in peak allocated VRAM. Across the three measured high-batch operating points (1024x64, 2048x32, and 4096x16),
+  throughput increased by 17.2% to 17.8% and peak allocated VRAM decreased by 83.88 GiB. Sequence lengths above 4k were not
+  benchmarked.
 extra:
   model: mistralai/Ministral-3-8B-Instruct-2512-BF16
