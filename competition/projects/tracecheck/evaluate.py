@@ -245,7 +245,7 @@ def evaluate_trace_split(
             gen = model.generate(
                 **enc,
                 max_new_tokens=max_new_tokens,
-                prefill_chunk_size=128,
+                prefill_chunk_size=256,
                 do_sample=(temperature > 0.0),
                 temperature=temperature if temperature > 0.0 else None,
                 top_p=top_p if temperature > 0.0 else None,
@@ -319,7 +319,7 @@ def score_general_regression(
     tokenizer: Any,
     items: list[dict[str, Any]],
     eos_ids: list[int],
-    batch_size: int = 64,
+    batch_size: int = 32,
 ) -> float:
     tokenizer.padding_side = "left"
     prompts = [
@@ -370,11 +370,11 @@ def score_general_regression(
 def install_pinned_expert_streamer(
     model: Any,
     has_peft: bool,
-    resident_loop_layers: int = 7,
-    max_pinned_layers: int = 15,
+    resident_loop_layers: int = 6,
+    max_pinned_layers: int = 16,
 ) -> None:
     """Keep all non-expert weights + resident 3-pass looped experts on cuda:0 and stream remaining experts via pinned PCIe DMA."""
-    torch.cuda.set_per_process_memory_fraction(0.90, 0)
+    torch.cuda.set_per_process_memory_fraction(0.93, 0)
     outer = model.base_model.model if has_peft else model
     inner = outer.model
     lm = inner.language_model
@@ -542,7 +542,7 @@ def main() -> int:
         has_peft = True
 
     if use_expert_streamer:
-        install_pinned_expert_streamer(model, has_peft=has_peft, resident_loop_layers=7, max_pinned_layers=15)
+        install_pinned_expert_streamer(model, has_peft=has_peft, resident_loop_layers=6, max_pinned_layers=16)
 
     results: dict[str, Any] = {
         "protocol": proto["protocol_id"],
