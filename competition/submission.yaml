@@ -58,7 +58,7 @@ partner:
   used: ''
   url: ''
   video: ''
-final_review: false
+final_review: true
 trajectories:
 - https://huggingface.co/spaces/JasonKrijgsman/halo-opt-nemotron-mamba-scan-writeup/resolve/main/trajectories_opt_nemotron_redacted.tar.gz
 builds_on: []
