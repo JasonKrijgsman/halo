@@ -36,7 +36,7 @@ Train with unmodified Halo 1.3.0 on one `B200` GPU:
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py competition/configs/muse-glimmer-30b-chartproof-lora.yaml --report_to=none
 ```
 
-Run 3-seed paired evaluation and the blank-image control on one `B200` GPU in about 18 minutes; the script uses ambient Hugging Face cache or credentials when present and falls back to anonymous `token=False`:
+Run three-seed paired evaluation and the blank-image control on one `B200` GPU in approximately 36 minutes, based on the measured evaluator wall time of 2,134.47 seconds; the script uses ambient Hugging Face cache or credentials when present and falls back to anonymous `token=False`:
 
 ```bash
 python competition/projects/chartproof/evaluate.py --protocol competition/locks/chartproof.json --side both --output-dir /tmp/halo-chartproof-eval

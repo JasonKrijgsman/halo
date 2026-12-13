@@ -15,7 +15,7 @@ run:
   config: competition/configs/muse-glimmer-30b-chartproof-lora.yaml
   gpus: 1
   hardware: B200
-  minutes: 18
+  minutes: 36
 result:
   metric: joint 4-field exact multimodal telemetry-chart SLA audit accuracy on 300 unseen-domain PNG charts (3-seed mean)
   unit: '%'
