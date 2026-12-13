@@ -3,11 +3,12 @@ track: opt-nemotron
 partner_tracks: []
 title: Tensor-Core matmul Mamba2 SSD chunk scan and broadcast segsum lift Nemotron-3.5-Lightning 1k batch-1 median throughput
   4.5%
-description: We replaced four 5D and 6D fp32 torch.einsum contractions and repeat-cumsum segsum across all 23 Mamba2 layers
-  in Nemotron-3.5-Lightning-30B-A3B with Tensor-Core torch.matmul contractions and a prefix-sum broadcast difference while
-  keeping fp32 inter-chunk state recurrence. Across 3 cold interleaved repeats on one B200 GPU at 1k tokens batch 1, raw median
-  step throughput moved from 4,449.23 to 4,649.03 tok/s (+4.49%; noise-adjusted speedup 1.000x under 6.37% noise margin) with
-  exact batch_digests, step-1 loss, loss_band, and loss_mean parity.
+description: We replaced four 5D and 6D fp32 torch.einsum contractions across all 23 Mamba2 layers in Nemotron-3.5-Lightning-30B-A3B
+  with Tensor-Core torch.matmul contractions, replacing repeated cumulative-sum construction with a linear-time prefix-sum
+  calculation followed by broadcast pairwise subtraction under a cached causal mask while keeping fp32 inter-chunk state recurrence.
+  Across 3 cold interleaved repeats on one B200 GPU at 1k tokens batch 1, raw median step throughput moved from 4,449.23 to
+  4,649.03 tok/s (+4.49%; noise-adjusted speedup 1.000x under 6.37% noise margin) with exact batch-digest and step-1 loss
+  agreement, with multi-step loss-band and mean-loss checks passing within reference tolerances.
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: torchrun --standalone --nproc_per_node=1 scripts/training/sft.py examples/sft/nemotron_h/nemotron-3.5-lightning-ep8-lora.yaml

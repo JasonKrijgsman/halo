@@ -13,7 +13,7 @@
 
 `Nemotron-3.5-Lightning-30B-A3B` executes 23 hybrid Mamba2 SSD `linear_attention` layers on every training step.
 In Halo 1.3.0, `_mamba_chunk_scan_combined` ran four `fp32` 5D and 6D `torch.einsum` calls plus a `repeat` and `cumsum` `segsum` allocation.
-In `halo/models/families/nemotron_h.py`, we replaced `segsum` with an `O(L)` prefix-sum broadcast difference under a cached causal mask.
+In `halo/models/families/nemotron_h.py`, we updated `segsum` by replacing repeated cumulative-sum construction with a linear-time prefix-sum calculation followed by broadcast pairwise subtraction under a cached causal mask.
 We reformulated all four SSD chunk contractions as Tensor-Core `torch.matmul` calls in compute dtype while keeping `fp32` inter-chunk state recurrence and decay scaling.
 
 ## Result
@@ -22,7 +22,7 @@ We measured `base_commit` and `opt-nemotron-mamba-scan` inside `public.ecr.aws/w
 Both sides trained identical canonical pre-tokenized `HuggingFaceH4/ultrachat_200k` (`train_sft` split, revision `8049631c405ae6576f93f445c6b8166f76f5505a`) rows built via Halo's reference builder matching `examples/sft/nemotron_h/nemotron-3.5-lightning-ep8-lora.yaml`.
 Halo 1.3.0 defines Nemotron-3.5-Lightning SFT reference rows only on 8-GPU `EP=8` nodes (`nemotron-3.5-lightning-sft-ep8` and `sft-lora-ep8`), so this single-GPU `1x B200` `EP=1` LoRA measurement enters `category: other`.
 Headline raw `median step throughput at 1k tokens, batch 1` moved from `4449.23` to `4649.03` `tokens per second per GPU` (`+4.49%`), while conservative noise-adjusted speedup (`noise_margin = 0.0637`, `within_noise = true`) floors at `1.000x`.
-Numerical parity passed every multi-step reference check: `batch_digests` matched, `step1_loss` matched to 7 decimal places (`1.4488975`), `loss_band` passed across steps 2 to 8, and `loss_mean` moved by `0.00099` (`1.06146` base vs `1.06047` head, well inside the `0.00539` tolerance).
+Numerical checks showed exact batch-digest and step-1 loss agreement, with multi-step loss-band and mean-loss checks passing within reference tolerances (`step1_loss = 1.4488975`, `loss_mean` `1.06146` base vs `1.06047` head within `0.00539`).
 
 - `seq 1k, batch 1`: `4449.23` to `4649.03` tok/s raw median (`1.045x` raw, `1.000x` noise-adjusted), peak VRAM `59.57` to `59.57` GiB.
 
