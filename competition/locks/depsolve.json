@@ -1,0 +1,25 @@
+{
+  "protocol_id": "halo_nemotron_lightning_depsolve_v1",
+  "track": "ft-nemotron",
+  "partner_tracks": [],
+  "base_model": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+  "base_revision": "a9904d24bcc1d289a1950fa9d2b978c47cf903b9",
+  "trained_checkpoint": "JasonKrijgsman/nemotron-3.5-lightning-halo-depsolve",
+  "train_dataset": "JasonKrijgsman/halo-nemotron-depsolve-data",
+  "eval_dataset": "JasonKrijgsman/halo-nemotron-depsolve-eval",
+  "primary_split": "test_unseen_ecosystems.jsonl",
+  "regression_split": "test_general_regression_128.jsonl",
+  "primary_metric": "joint_exact_depsolve_accuracy_pct",
+  "higher_is_better": true,
+  "seeds": [
+    20261212,
+    20261213,
+    20261214
+  ],
+  "temperature": 0.2,
+  "top_p": 0.95,
+  "max_new_tokens": 512,
+  "max_length": 1536,
+  "batch_size": 16,
+  "bootstrap_draws": 2000
+}

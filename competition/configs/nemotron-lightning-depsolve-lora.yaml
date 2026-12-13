@@ -1,0 +1,63 @@
+# SFT: NVIDIA Nemotron-3.5-Lightning-30B-A3B Rank-16 Attention+Mamba LoRA for Dependency Solving & MUC Localization (ft-nemotron).
+# Launch: PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --standalone --nproc_per_node=1 scripts/training/sft.py competition/configs/nemotron-lightning-depsolve-lora.yaml --report_to=none
+
+# --- Model ---
+model_name_or_path: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+model_revision: a9904d24bcc1d289a1950fa9d2b978c47cf903b9
+moe_balancing: none
+expert_parallel_size: 1
+use_grouped_gemm: true
+ep_lazy_loading: true
+save_sharded_ep: false
+pad_token: <unk>
+
+# --- Dataset ---
+dataset:
+- JasonKrijgsman/halo-nemotron-depsolve-data
+conversation_field: messages
+train_on_completions_only: true
+assistant_message_template: "<|im_start|>assistant\n"
+
+# --- LoRA ---
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- in_proj
+- out_proj
+
+# --- Training ---
+seed: 20261212
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 1
+num_train_epochs: 2.5
+gradient_accumulation_steps: 8
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true
+learning_rate: 1.5e-04
+lr_scheduler_type: cosine
+warmup_steps: 8
+
+# --- Sequence Length & Packing ---
+max_length: 1536
+packing: false
+
+# --- Output ---
+output_dir: /tmp/halo-nemotron-lightning-depsolve
+eval_strategy: epoch
+save_strategy: epoch
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 4
