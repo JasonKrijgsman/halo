@@ -287,7 +287,7 @@
         "policed_rl_runs_without_patch": 47,
         "parent_mean_tool_calls": 17.563,
         "policed_rl_mean_tool_calls": 16.596,
-        "finding": "Full-episode resolution tied the parent SFT checkpoint (121/270 vs 120/270, p = 1.0) despite 27 fewer 20-call exhaustions and 6 fewer empty patches, so parent wcmax-a6 remained locked as the submitted final model."
+        "finding": "Full-episode Practice 270 resolution was 121/270 versus 120/270 for the SFT parent (+1 task; two-sided p = 1.0), providing no statistically detectable full-episode improvement despite 27 fewer 20-call exhaustions and 6 fewer empty patches, so parent wcmax-a6 remained locked as the submitted final model."
       }
     },
     "policed_offline_grpo_vs_matched_unpoliced_offline_grpo": {

@@ -24,7 +24,7 @@ We evaluated 3 paired seeds `20261030`, `20261031`, and `20261101` on blind `fre
 - Aggregating the 3 paired seeds within each independent repository put `wcmax-a6` ahead on `32` repositories, behind on `15`, and tied on `253`. That repository-level paired sign-flip test gives exact two-sided `p=0.00456`, with secondary pooled 900-run McNemar `p=0.00708`.
 - Mean zero-byte git diffs on `fresh300` dropped 38.39% from `70.33` to `43.33` per seed, while finished `no_patch` outcomes dropped from `57.67` to `35.67`.
 - Replication on `Practice 270` lifted the two-run mean from `100.0` to `117.0` out of 270 across runs `96` to `120` and `104` to `114` (repository-paired sign-flip `p=0.00319`); the `external124` secondary development set rose from `17.0` to `18.67` out of 124.
-- Controlled Experiment 2 lifted held-out 3-call branch passes from `774` to `807` out of 960 (`+33` passes, two-sided sign test `p=0.0186`) and cut no-edit branches by 33.33% at `p=0.00031`; full 20-call `Practice 270` episodes tied the parent at `121` vs `120` out of 270 at `p=1.0` with `27` fewer 20-call exhaustions.
+- Controlled Experiment 2 lifted held-out 3-call branch passes from `774` to `807` out of 960 (`+33` passes, two-sided sign test `p=0.0186`) and cut no-edit branches by 33.33% at `p=0.00031`. Full-episode Practice 270 resolution was 121/270 versus 120/270 for the SFT parent (+1 task; two-sided p = 1.0), providing no statistically detectable full-episode improvement despite `27` fewer 20-call exhaustions.
 - Controlled Experiment 3 lifted Patch Judge AUROC from `0.5486` to `0.7782` on 200 unseen repositories and from `0.7017` to `0.8816` on `external124`, reaching `26.00` out of 124 Best-of-3 passes on `wcmax-a6`.
 - General capability checks moved from `97.2%` to `95.6%` on 250 GSM8K items and from `35.76%` to `41.82%` pass@1 on 165 CodeContests items.
 
@@ -52,7 +52,7 @@ Nothing outside Halo 1.3.0, `google/gemma-4-26B-A4B-it`, open-weight trajectory 
 
 ## Limits
 
-Evaluation covers single-repository Python bug-fix and feature tasks with offline pytest suites under a 20-tool-call, 5-minute budget (`max_model_len=32768`); multi-language toolchains and network-dependent services remain out of scope. Short-horizon 3-call `OfflineGRPO` gains reduced 20-call exhaustions on full episodes without lifting full-episode task resolution over the SFT parent, consistent with the patch-verification bottleneck studied in Experiment 3.
+Evaluation covers single-repository Python bug-fix and feature tasks with offline pytest suites under a 20-tool-call, 5-minute budget (`max_model_len=32768`); multi-language toolchains and network-dependent services remain out of scope. Short-horizon 3-call `OfflineGRPO` gains reduced 20-call exhaustions on full episodes without a statistically detectable full-episode gain over the SFT parent, consistent with the patch-verification bottleneck studied in Experiment 3.
 
 ## Acknowledgment
 

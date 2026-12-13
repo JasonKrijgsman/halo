@@ -16,7 +16,7 @@ description: >-
   repository-level paired sign-flip p=0.00456), while zero-byte diffs fell from
   70.33 to 43.33. Gains replicated on Practice 270 (100.0 to 117.0). Controlled
   White-Circle-scored OfflineGRPO improved short-horizon 3-call passes without
-  a full-episode gain.
+  a statistically detectable full-episode gain.
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python competition/eval_gemma4_fresh300.py --protocol competition/locks/fresh300.json --side both --sandbox auto
@@ -154,9 +154,10 @@ notes: 'Zero modifications under halo/ (git diff halo/ is empty against base_com
 limitations: Evaluated on single-repository Python bug-fix and feature tasks with offline pytest suites under a 20-tool-call,
   5-minute session budget (max_model_len=32768); multi-language native toolchains and network-dependent services are out of
   scope. Improvements act primarily by converting indecisive no-patch read-loops into verified edits; Controlled Experiment
-  2 short-rollout OfflineGRPO gains (+3.44 pp passes, -33.3% no-edit) reduced 20-call exhaustions (-27) while tying parent
-  task success (121 vs 120) on full 270-task episodes, consistent with the patch-verification bottleneck examined in Controlled
-  Experiment 3.
+  2 short-rollout OfflineGRPO gains (+3.44 pp passes, -33.3% no-edit) reduced 20-call exhaustions (-27) without a statistically
+  detectable full-episode gain. Full-episode Practice 270 resolution was 121/270 versus 120/270 for the SFT parent (+1 task;
+  two-sided p = 1.0), providing no statistically detectable full-episode improvement, consistent with the patch-verification
+  bottleneck examined in Controlled Experiment 3.
 extra:
   model: google/gemma-4-26B-A4B-it
   training_seed: '20261019'
