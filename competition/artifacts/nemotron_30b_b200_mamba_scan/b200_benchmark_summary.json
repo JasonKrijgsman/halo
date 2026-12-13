@@ -1,0 +1,190 @@
+{
+  "branch": "opt-nemotron-mamba-scan",
+  "track": "opt-nemotron",
+  "category": "other",
+  "hardware": "B200",
+  "gpus": 1,
+  "base_commit": "b33183caa566f75af85d7d9d71b53f28ac91bd47",
+  "measured_head_commit": "295e9b888f6b12950c10ea52650c33b0ef3e8714",
+  "repeats_per_side": 3,
+  "seed": 42,
+  "max_batches": {
+    "base_max_batches": {
+      "1024": 64,
+      "2048": 32,
+      "4096": 16,
+      "8192": 8,
+      "16384": 4,
+      "32768": 2
+    },
+    "head_only_max_batches": {}
+  },
+  "points": {
+    "1024x1": {
+      "point": "seq 1k, batch 1",
+      "key": "1024x1",
+      "fit_problems": [],
+      "base_fits": true,
+      "base_peak_allocated_gib": 59.56622505187988,
+      "head_fits": true,
+      "head_peak_allocated_gib": 59.566256523132324,
+      "base_rate": 4449.232151675921,
+      "base_repeats": [
+        4474.828158624426,
+        4333.068809730592,
+        4449.232151675921
+      ],
+      "base_time_to_first_step_s": 37.51057147979736,
+      "base_time_to_window_s": 38.45931005477905,
+      "base_step1_grad_norm": 0.8912689685821533,
+      "base_step1_grad_norm_range": [
+        0.8912061452865601,
+        0.8912713527679443
+      ],
+      "base_launches": [
+        {
+          "tokens_per_second_per_gpu": 4474.828158624426,
+          "peak_mem_allocated_gib": 59.56622505187988,
+          "peak_mem_reserved_gib": 59.814453125,
+          "time_to_first_step_s": 37.69335055351257,
+          "time_to_window_s": 38.63945817947388,
+          "step1_loss": 1.4488974809646606,
+          "loss_mean": 1.0621621097837175,
+          "step1_grad_norm": 0.8912689685821533,
+          "grad_norm_median": 0.6586569547653198,
+          "dir": "/tmp/nemotron_bench_runs/1024x1/base-1"
+        },
+        {
+          "tokens_per_second_per_gpu": 4333.068809730592,
+          "peak_mem_allocated_gib": 59.56622505187988,
+          "peak_mem_reserved_gib": 59.853515625,
+          "time_to_first_step_s": 37.37992262840271,
+          "time_to_window_s": 38.43606114387512,
+          "step1_loss": 1.4488974809646606,
+          "loss_mean": 1.0622133101735796,
+          "step1_grad_norm": 0.8912061452865601,
+          "grad_norm_median": 0.6588171720504761,
+          "dir": "/tmp/nemotron_bench_runs/1024x1/base-2"
+        },
+        {
+          "tokens_per_second_per_gpu": 4449.232151675921,
+          "peak_mem_allocated_gib": 59.56622505187988,
+          "peak_mem_reserved_gib": 59.814453125,
+          "time_to_first_step_s": 37.51057147979736,
+          "time_to_window_s": 38.45931005477905,
+          "step1_loss": 1.4488974809646606,
+          "loss_mean": 1.0600006239754813,
+          "step1_grad_norm": 0.8912713527679443,
+          "grad_norm_median": 0.6530779004096985,
+          "dir": "/tmp/nemotron_bench_runs/1024x1/base-3"
+        }
+      ],
+      "head_rate": 4649.030640561799,
+      "head_repeats": [
+        4772.7324918417435,
+        4629.997893199161,
+        4649.030640561799
+      ],
+      "head_time_to_first_step_s": 37.45161843299866,
+      "head_time_to_window_s": 38.339853048324585,
+      "head_step1_grad_norm": 0.8912568688392639,
+      "head_step1_grad_norm_range": [
+        0.8912516832351685,
+        0.8913859128952026
+      ],
+      "head_launches": [
+        {
+          "tokens_per_second_per_gpu": 4772.7324918417435,
+          "peak_mem_allocated_gib": 59.566256523132324,
+          "peak_mem_reserved_gib": 59.716796875,
+          "time_to_first_step_s": 37.45161843299866,
+          "time_to_window_s": 38.339853048324585,
+          "step1_loss": 1.4488974809646606,
+          "loss_mean": 1.0619216987064906,
+          "step1_grad_norm": 0.8912568688392639,
+          "grad_norm_median": 0.6614807844161987,
+          "dir": "/tmp/nemotron_bench_runs/1024x1/head-1"
+        },
+        {
+          "tokens_per_second_per_gpu": 4629.997893199161,
+          "peak_mem_allocated_gib": 59.566256523132324,
+          "peak_mem_reserved_gib": 59.716796875,
+          "time_to_first_step_s": 37.42316818237305,
+          "time_to_window_s": 38.33386468887329,
+          "step1_loss": 1.4488974809646606,
+          "loss_mean": 1.0607546738215856,
+          "step1_grad_norm": 0.8912516832351685,
+          "grad_norm_median": 0.6568610668182373,
+          "dir": "/tmp/nemotron_bench_runs/1024x1/head-2"
+        },
+        {
+          "tokens_per_second_per_gpu": 4649.030640561799,
+          "peak_mem_allocated_gib": 59.566256523132324,
+          "peak_mem_reserved_gib": 59.775390625,
+          "time_to_first_step_s": 38.07026934623718,
+          "time_to_window_s": 38.98864698410034,
+          "step1_loss": 1.4488974809646606,
+          "loss_mean": 1.0587261063711983,
+          "step1_grad_norm": 0.8913859128952026,
+          "grad_norm_median": 0.6605963110923767,
+          "dir": "/tmp/nemotron_bench_runs/1024x1/head-3"
+        }
+      ],
+      "noise_margin": 0.06372306234478517,
+      "within_noise": true,
+      "speedup": 1.0,
+      "checks": {
+        "finite_loss": {
+          "pass": true,
+          "problems": []
+        },
+        "batch_digests": {
+          "pass": true,
+          "problems": []
+        },
+        "order": {
+          "pass": true,
+          "repeats": {}
+        },
+        "data": {
+          "pass": true,
+          "repeats": {}
+        },
+        "step1_loss": {
+          "head": [
+            1.4488974809646606,
+            1.4488974809646606,
+            1.4488974809646606
+          ],
+          "band": [
+            1.434408506155014,
+            1.4633864557743073
+          ],
+          "outside": [],
+          "pass": true
+        },
+        "loss_band": {
+          "pass": true,
+          "outside": []
+        },
+        "loss_mean": {
+          "pass": true,
+          "base_mean": 1.0614586813109261,
+          "head_mean": 1.0604674929664248,
+          "allowed": 0.00538998089956321,
+          "outside": []
+        }
+      },
+      "printed": {
+        "update": {
+          "pass": true,
+          "problems": [],
+          "stepped_parameters": {
+            "base": 140,
+            "head": 140
+          }
+        }
+      }
+    }
+  }
+}
