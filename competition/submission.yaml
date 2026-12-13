@@ -5,9 +5,9 @@ title: Fused 262k-vocab softcapped chunked head cross-entropy cuts Gemma 4 26B-A
   GiB on 1x B200
 description: We routed Gemma4ForConditionalGeneration and Gemma4ForCausalLM training forwards with final_logit_softcapping=30.0
   through chunked LigerFusedLinearCrossEntropyFunction instead of materializing [B*S, 262144] fp32 logits. Across 3 cold
-  interleaved repeats on one B200 GPU at 1k tokens and batch 1, peak allocated VRAM drops from 50.34 GiB to 48.70 GiB (-1.63
-  GiB) with exact batch_digests and step-1 loss parity, while batch-1 Triton chunking overhead lowers median throughput from
-  6,354.39 to 5,476.97 tok/s (0.862x).
+  interleaved repeats on one B200 GPU at 1k tokens and batch 1, peak allocated VRAM drops by 1.63 GiB from unrounded peak
+  allocations (50.34 to 48.70 GiB displayed; 50.3350 minus 48.7049 = 1.6301 GiB) with passing batch_digests and step-1 loss
+  checks, while batch-1 Triton chunking overhead lowers median throughput from 6,354.39 to 5,476.97 tok/s (0.862x).
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: torchrun --standalone --nproc_per_node=1 scripts/training/sft.py examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml
@@ -80,8 +80,9 @@ notes: Halo 1.3.0 ships Gemma 4 SFT reference rows only for 2-GPU and 8-GPU full
   cold interleaved repeats and committed launch logs on canonical pre-tokenized HuggingFaceH4/ultrachat_200k train_sft rows
   (revision 8049631c405ae6576f93f445c6b8166f76f5505a); preliminary power-of-two capacity summary counts in b200_benchmark_summary.json
   lacked saved per-probe launch logs and are omitted from result.points and headline claims.
-limitations: At 1,024 tokens and batch 1, chunked Triton cross-entropy cuts peak allocated VRAM from 50.34 to 48.70 GiB (-1.63
-  GiB) while lowering median step throughput from 6,354.39 to 5,476.97 tok/s (0.862x) due to small-batch kernel launch overhead.
-  Multi-length 3-repeat throughput sweeps above 1,024 tokens were not completed within the B200 benchmark budget.
+limitations: At 1,024 tokens and batch 1, chunked Triton cross-entropy cuts peak allocated VRAM by 1.63 GiB from unrounded
+  peak allocations (50.34 to 48.70 GiB displayed) while lowering median step throughput from 6,354.39 to 5,476.97 tok/s (0.862x)
+  due to small-batch kernel launch overhead. Multi-length 3-repeat throughput sweeps above 1,024 tokens were not completed
+  within the B200 benchmark budget.
 extra:
   model: google/gemma-4-26B-A4B-it
