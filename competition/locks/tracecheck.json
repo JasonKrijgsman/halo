@@ -1,0 +1,25 @@
+{
+  "protocol_id": "halo_inkling2_mini_tracecheck_v1",
+  "track": "ft-inkling",
+  "partner_tracks": [],
+  "base_model": "thinkingmachines/Inkling-2-Mini",
+  "base_revision": "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9",
+  "trained_checkpoint": "JasonKrijgsman/inkling-2-mini-halo-tracecheck",
+  "train_dataset": "JasonKrijgsman/halo-inkling2-tracecheck-data",
+  "eval_dataset": "JasonKrijgsman/halo-inkling2-tracecheck-eval",
+  "primary_split": "test_unseen_protocols.jsonl",
+  "regression_split": "test_general_regression_128.jsonl",
+  "primary_metric": "joint_exact_trace_audit_accuracy_pct",
+  "higher_is_better": true,
+  "seeds": [
+    20261212,
+    20261213,
+    20261214
+  ],
+  "temperature": 0.2,
+  "top_p": 0.95,
+  "max_new_tokens": 160,
+  "max_length": 2048,
+  "batch_size": 8,
+  "bootstrap_draws": 2000
+}
