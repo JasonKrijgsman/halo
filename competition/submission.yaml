@@ -4,11 +4,11 @@ partner_tracks: []
 title: Looped-MoE post-training lifts Inkling-2-Mini trace auditing from 28.67% to 81.89%, bottlenecked by exact commit counting
 description: We fine-tuned thinkingmachines/Inkling-2-Mini with Halo SFT using rank-16 attention LoRA on TraceCheck (480 training
   and 120 disjoint validation traces). Across 3 seeds on 300 unseen-protocol traces, joint 4-field accuracy rose from 28.67%
-  to 81.89% (+53.22 pp, 2,000-draw item-level paired bootstrap 95% CI [+47.89, +58.56] pp, two-sided add-one p < 0.001 with 0/2,000 nonpositive
-  bootstrap differences observed). Verdict Macro-F1 reached 99.25% (from 53.43%) and root-step localization reached 99.50%
-  (from 53.50%), leaving exact pre-fault committed-operation counting (81.89%, from 31.11%) as the primary bottleneck on
-  synthetic 4-invariant traces. LoRA SFT ran on 1x Modal B200; 3-seed exact-bfloat16 evaluation ran locally on 1x RTX 5090
-  (1x B200 judge rerun target, 14-minute estimated rerun runtime).
+  to 81.89% (+53.22 pp, 2,000-draw item-level paired bootstrap 95% CI [+47.89, +58.56] pp, two-sided add-one p < 0.001 with
+  0/2,000 nonpositive bootstrap differences observed). Verdict Macro-F1 reached 99.25% (from 53.43%) and root-step localization
+  reached 99.50% (from 53.50%), leaving exact pre-fault committed-operation counting (81.89%, from 31.11%) as the primary
+  bottleneck on synthetic 4-invariant traces. LoRA SFT ran on 1x Modal B200; 3-seed exact-bfloat16 evaluation ran locally
+  on 1x RTX 5090 (1x B200 judge rerun target, 14-minute estimated rerun runtime).
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python competition/projects/tracecheck/evaluate.py --protocol competition/locks/tracecheck.json --side both --output-dir
@@ -61,12 +61,12 @@ finetune:
   eval_command: python competition/projects/tracecheck/evaluate.py --protocol competition/locks/tracecheck.json --side both
     --output-dir /tmp/halo-tracecheck-eval
   eval_data: JasonKrijgsman/halo-inkling2-tracecheck-eval
-  post: ''
+  post: https://x.com/JasonKrijgsman/status/2132238716899053715
 partner:
   used: ''
   url: ''
   video: ''
-final_review: false
+final_review: true
 trajectories:
 - https://huggingface.co/spaces/JasonKrijgsman/halo-inkling2-tracecheck-writeup/resolve/main/trajectories_ft_inkling_tracecheck.tar.gz
 builds_on: []
