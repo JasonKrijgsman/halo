@@ -11,7 +11,7 @@ description: 'Post-training of openai/gpt-oss-20b with unmodified Halo 1.3.0 (0 
   a rank-16 attention LoRA (reset_sinks=false, gpt-oss-multiturn.jinja) lifts pooled 3-seed unseen-domain joint exact triage
   accuracy on 300 test tickets from 788/900 (87.56%; 262/300, 263/300, 263/300 per seed) to 897/900 (99.67%; 299/300 correct
   and 1 actionable-config error on every seed; +12.11 percentage points, task-level paired bootstrap 95% CI [+8.56, +15.89]
-  pp, p<0.0005) and raises minimal conflicting-pair localization from 122/180 (67.78%) to 180/180 (100.00%, +32.22 pp). Against
+  pp, 0/2,000 nonpositive bootstrap draws, two-sided add-one p<0.001) and raises minimal conflicting-pair localization from 122/180 (67.78%) to 180/180 (100.00%, +32.22 pp). Against
   a matched 600-row deterministic template-control LoRA scoring 297/300 per seed (891/900 = 99.00%, 3 errors per seed), the
   Baseten-synthesized adapter scores 299/300 per seed (+2 items out of 300, +0.67 pp; task-level paired bootstrap 95% CI
   [-0.67, +2.00] pp, p=0.429, within task-level sampling noise near the 300-item ceiling).'
