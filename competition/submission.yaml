@@ -1,7 +1,7 @@
 schema: 1
 track: opt-mistral
 partner_tracks: []
-title: Fused Mistral3 wrapper linear cross-entropy cuts Ministral-3-8B SFT peak VRAM by 83.9 GiB (-50.9%) and lifts 4k max-batch
+title: Fused Mistral3 wrapper linear cross-entropy cuts Ministral-3-8B SFT peak VRAM by 83.9 GiB (-50.9%) and lifts 4k batch-16
   throughput 1.178x
 description: We registered the mistral3 composite family in Halo's Liger dispatcher so Ministral-3-8B routes through Liger
   RMSNorm, SwiGLU, and chunked fused linear cross-entropy without materializing fp32 vocabulary logits. On one B200 GPU at
