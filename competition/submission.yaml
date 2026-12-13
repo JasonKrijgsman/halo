@@ -1,11 +1,13 @@
 schema: 1
 track: ft-meta
 partner_tracks: []
-title: Halo VLM LoRA reaches 100.00% on Muse-Glimmer-30B ChartProof SLA auditing (from 99.67% base, 4.33% blank-image control)
-description: We post-trained meta-models/Muse-Glimmer-30B with Halo multimodal VLM SFT using rank-16 decoder LoRA on ChartProof.
-  ChartProof pairs 900 rendered 336x224 PNG telemetry charts with zero y-values in prompt text. Base Muse-Glimmer-30B already
-  scored 99.67% on 300 unseen charts and reached 100.00% (+0.33 pp, p = 0.7270) after SFT. Replacing charts with white images
-  dropped trained accuracy to 4.33% (-95.67 pp), proving genuine visual perception.
+title: 'ChartProof: Visual Grounding, Task Saturation and Specialization Trade-offs on Muse-Glimmer-30B'
+description: ChartProof is a saturation and specialization study on meta-models/Muse-Glimmer-30B using Halo multimodal VLM
+  rank-16 decoder LoRA across 900 rendered 336x224 PNG telemetry charts with zero prompt y-values. Unseen-domain chart accuracy
+  was already saturated at 99.67% (299/300) on base and moved to 100.00% (300/300, +0.33 pp, 2,000-draw item-level paired
+  bootstrap p = 0.7270, null gain), while 128-item free-form math, algebra, and Python evaluation regressed from 100.00% (128/128)
+  to 35.16% (45/128, -64.84 pp). A white-image control dropped trained chart accuracy to 4.33%, confirming visual-input dependence
+  without establishing improved visual reasoning over base.
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python competition/projects/chartproof/evaluate.py --protocol competition/locks/chartproof.json --side both --output-dir
@@ -81,9 +83,12 @@ agents:
   model: Claude Fable 5.2
 - name: OpenAI API
   model: GPT-6.3-Astra
-notes: Trained with unmodified Halo 1.3.0 scripts/training/sft.py (379.0s on 1x B200) with zero edits outside competition/.
-  Every dataset example was verified programmatically by an exact reference solver/state-machine with zero split overlap.
-limitations: Base Muse-Glimmer-30B hits a 99.67% ceiling on 4-band charts (+0.33 pp to 100.00%, p = 0.7270). Strict JSON output
-  tuning lowers 96-token free-form text math regression from 100.00% to 35.16%.
+notes: Trained with unmodified Halo 1.3.0 scripts/training/sft.py (379.0s, 60 steps on 1x Modal B200) and evaluated on 1x
+  Modal B200 (2,134.47s across 3 locked seeds plus blank-image control) with zero edits outside competition/. Evaluator uses
+  ambient Hugging Face cache or credentials when present and falls back to anonymous token=False.
+limitations: Primary task improvement is statistically null because base Muse-Glimmer-30B already saturates the 4-band chart
+  benchmark at 99.67% (299/300 vs 300/300 trained, p = 0.7270), and narrow JSON-only SFT causes a severe general-evaluation
+  regression from 100.00% (128/128) to 35.16% (45/128). The blank-image control (4.33%) shows dependence on visual input rather
+  than fine-tuning uplift in visual reasoning.
 extra:
   model: meta-models/Muse-Glimmer-30B
