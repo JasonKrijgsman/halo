@@ -4,11 +4,14 @@ partner_tracks: []
 title: Hybrid Attention-Mamba LoRA lifts Nemotron-3.5-Lightning dependency conflict core detection (82.22%) over full SAT
   assignment (46.00%)
 description: We post-trained nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 with Halo EP=1 SFT using rank-16 attention
-  and Mamba2 LoRA on DepSolve (480 training and 120 disjoint validation manifests on closed-world 5-to-7-package graphs, 5
-  packages and 6 to 8 constraints per manifest). Across 3 seeds on 300 unseen-ecosystem manifests, joint accuracy rose from
-  13.78% to 64.11% (+50.33 pp, p < 0.0001), driven by 97.78 SAT/UNSAT Macro-F1 (from 56.16) and 82.22% minimal UNSAT core
-  localization (from 18.00%) versus 46.00% full SAT assignment (from 9.55%). On the 128-item non-thinking general check, accuracy
-  moved from 20.31% (26/128) to 17.19% (22/128, -3.12 pp; wide N=128 interval of about +/- 9.5 pp does not establish equivalence).
+  and Mamba2 LoRA on DepSolve (480 training and 120 disjoint validation manifests on closed-world 5-package dependency graphs,
+  4 candidate versions per package, and 6 to 8 constraints per manifest). Across 3 seeds on 300 unseen-ecosystem manifests,
+  joint accuracy rose from 13.78% (124/900) to 64.11% (577/900; +50.33 pp, 2,000-draw item-level paired bootstrap 95% CI
+  [+44.78, +56.11] pp, p < 0.0005 with 0/2,000 nonpositive bootstrap differences observed), driven by 97.78 SAT/UNSAT Macro-F1
+  (from 56.16) and 82.22% minimal UNSAT core localization (370/450, from 81/450 = 18.00%) versus 46.00% full SAT assignment
+  (207/450, from 43/450 = 9.56% unrounded pooled; 9.55% mean of two-decimal rounded seed rates). On the 128-item non-thinking
+  general check, accuracy moved from 20.31% (26/128) to 17.19% (22/128, -3.12 pp; wide N=128 interval of about +/- 9.5 pp
+  does not establish equivalence).
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python competition/projects/depsolve/evaluate.py --protocol competition/locks/depsolve.json --side both --output-dir
@@ -34,7 +37,7 @@ result:
   - label: satisfiability status macro-f1
     baseline: 56.16
     value: 97.78
-  - label: sat unique version-assignment exact match
+  - label: sat unique version-assignment exact match (3-seed rounded mean; 43/450 = 9.56% vs 207/450 = 46.00% unrounded pooled)
     baseline: 9.55
     value: 46.0
   - label: unsat minimal unsatisfiable core exact match
@@ -83,9 +86,14 @@ agents:
 - name: OpenAI API
   model: GPT-6.3-Astra
 notes: Trained with unmodified Halo 1.3.0 scripts/training/sft.py (199.8s, 75 steps on 1x Modal B200) and evaluated on 1x
-  Modal B200 (538.6s across 3 locked seeds) with zero edits outside competition/. Evaluator loads from ambient Hugging Face
-  cache or credentials when present and falls back to anonymous token=False.
-limitations: DepSolve tests closed-world 5-to-7-package small dependency graphs (5 coupled packages, 4 versions each, 6 to
+  Modal B200 (538.6s = 8.98 min warm evaluator wall time across 3 locked seeds; run.minutes=18 includes cold-cache base-weight
+  and dataset download margin) with zero edits outside competition/. Across 150 SAT and 150 UNSAT test manifests per seed
+  (450 pooled evaluations per regime), base resolved 43/450 SAT assignments (9.5556% = 9.56% unrounded pooled, recorded as
+  9.55 in depsolve_eval_summary.json after averaging two-decimal rounded per-seed percentages out of 150) and 81/450 UNSAT
+  cores (18.00%) for 124/900 total (13.78%), whereas trained resolved 207/450 SAT assignments (46.00%) and 370/450 UNSAT
+  cores (82.22%) for 577/900 total (64.11%). Evaluator loads from ambient Hugging Face cache or credentials when present and
+  falls back to anonymous token=False.
+limitations: DepSolve tests closed-world 5-package dependency graphs (5 coupled packages, 4 candidate versions each, 6 to
   8 constraints per manifest). Contradiction localization (97.78 SAT/UNSAT Macro-F1, 82.22% minimal UNSAT core) improved far
   more than complete SAT version assignment (46.00%). On the 128-item non-thinking general check (20.31% base, 26/128 vs 17.19%
   trained, 22/128), per-item paired regression vectors were not saved and an unpaired 95% interval spans roughly +/- 9.5 pp,
