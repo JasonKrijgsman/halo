@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Single-command paired evaluator for Nemotron-3.5-Lightning-30B-A3B DepSolve (`ft-nemotron`).
 
-Runs natively inside `public.ecr.aws/whitecircle/halo:blackwell-1.3.0` on 1 GPU with zero external servers or tokens.
+Runs natively inside `public.ecr.aws/whitecircle/halo:blackwell-1.3.0` on 1 GPU with zero external servers, using
+ambient Hugging Face cache or credentials when present and falling back to anonymous `token=False`.
 Initializes single-process NCCL so Halo's `load_ep_model_lazy` loads `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`
 with `EPNemotronHMoELayer` (`use_grouped_gemm=True`) and `apply_nemotron_h_patches()`, then evaluates both the
 unmodified base model (`disable_adapter()`) and the Halo-trained Attention+Mamba LoRA adapter across 3 locked seeds on:
@@ -333,6 +334,22 @@ def load_jsonl(path: Path, limit: int | None = None) -> list[dict[str, Any]]:
     return rows[:limit] if limit else rows
 
 
+def _load_hf(fn: Any, *args: Any, tok_pref: bool | None = None, **kwargs: Any) -> Any:
+    """Use ambient HF cache or token when present, falling back to anonymous token=False and offline cache."""
+    attempts: list[dict[str, Any]] = [{"token": tok_pref}]
+    if tok_pref is None:
+        attempts.append({"token": False})
+    attempts.append({"token": False, "local_files_only": True})
+    last_exc: Exception | None = None
+    for extra_kw in attempts:
+        try:
+            return fn(*args, **kwargs, **extra_kw)
+        except Exception as exc:
+            last_exc = exc
+    assert last_exc is not None
+    raise last_exc
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--protocol", type=Path, required=True)
@@ -342,18 +359,19 @@ def main() -> int:
     ap.add_argument("--trained-adapter", type=str, default=None)
     ap.add_argument("--output-dir", type=Path, required=True)
     ap.add_argument("--limit", type=int, default=None)
-    ap.add_argument("--use-hf-auth", action="store_true")
+    ap.add_argument("--use-hf-auth", action="store_true", help="Prefer ambient Hugging Face cache/token (default).")
+    ap.add_argument("--no-hf-auth", action="store_true", help="Force anonymous token=False Hub requests.")
     args = ap.parse_args()
 
     t0 = time.monotonic()
     proto = json.loads(args.protocol.read_text(encoding="utf-8"))
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    tok_arg: bool | None = None if args.use_hf_auth else False
+    tok_pref: bool | None = False if args.no_hf_auth else None
 
     if args.eval_dir and args.eval_dir.is_dir():
         eval_root = args.eval_dir
     else:
-        dl = snapshot_download(repo_id=proto["eval_dataset"], repo_type="dataset", token=tok_arg)
+        dl = _load_hf(snapshot_download, repo_id=proto["eval_dataset"], repo_type="dataset", tok_pref=tok_pref)
         eval_root = Path(dl)
 
     unseen_rows = load_jsonl(eval_root / proto["primary_split"], args.limit)
@@ -361,7 +379,7 @@ def main() -> int:
 
     base_id = proto["base_model"]
     base_rev = proto.get("base_revision")
-    snap_dir = args.base_snapshot or snapshot_download(repo_id=base_id, revision=base_rev, token=tok_arg)
+    snap_dir = args.base_snapshot or _load_hf(snapshot_download, repo_id=base_id, revision=base_rev, tok_pref=tok_pref)
     trained_id = args.trained_adapter or proto["trained_checkpoint"]
     seeds = list(proto["seeds"])
     temp = float(proto["temperature"])
@@ -374,11 +392,11 @@ def main() -> int:
     try:
         apply_nemotron_h_patches()
         print(f"Loading Nemotron-3.5-Lightning-30B-A3B ({base_id}) via EP=1 grouped-GEMM lazy loader...", flush=True)
-        tokenizer = AutoTokenizer.from_pretrained(snap_dir, token=tok_arg)
+        tokenizer = _load_hf(AutoTokenizer.from_pretrained, snap_dir, tok_pref=tok_pref)
         tokenizer.pad_token = "<unk>"
         eos_ids = resolve_eos_ids(tokenizer)
 
-        cfg = AutoConfig.from_pretrained(snap_dir, token=tok_arg)
+        cfg = _load_hf(AutoConfig.from_pretrained, snap_dir, tok_pref=tok_pref)
         ep_cfg = EPConfig(
             ep_size=1,
             stage_world_size=1,
@@ -402,7 +420,7 @@ def main() -> int:
         has_peft = False
         if args.side in ("trained", "both"):
             print(f"Attaching trained DepSolve LoRA adapter {trained_id}...", flush=True)
-            model = PeftModel.from_pretrained(base_model, trained_id, adapter_name="depsolve", token=tok_arg)
+            model = _load_hf(PeftModel.from_pretrained, base_model, trained_id, adapter_name="depsolve", tok_pref=tok_pref)
             model.eval()
             has_peft = True
 
