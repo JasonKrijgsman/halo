@@ -1,0 +1,33 @@
+b': '71.12', 'training_peak_allocated_gb': '80.97'}
+
+ 75%|███████▌  | 6/8 [00:22<00:06,  3.25s/it]
+ 88%|████████▊ | 7/8 [00:27<00:03,  3.55s/it]
+                                             
+{'loss': '0.5163', 'grad_norm': '6.281', 'learning_rate': '1e-05', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 295638, 'num_attended_tokens_seen': '3.932e+05', 'mean_token_accuracy': '0.8454', 'epoch': '2.333', 'num_input_tokens_seen': 393216, 'train_runtime': '27.14', 'train_tokens_per_second': '1.449e+04', 'step_time_seconds': '3.92', 'avg_step_time_seconds': '3.14', 'step_tokens_per_second': '1.672e+04', 'avg_tokens_per_second': '1.671e+04', 'step_cluster_tokens_per_second': '1.672e+04', 'avg_cluster_tokens_per_second': '1.671e+04', 'step_data_wait_seconds': '0.2374', 'avg_data_wait_seconds': '0.1083', 'allocated_gb': '49.85', 'reserved_gb': '82.43', 'peak_allocated_gb': '80.97', 'training_peak_allocated_gb': '80.97'}
+
+ 88%|████████▊ | 7/8 [00:27<00:03,  3.55s/it]
+100%|██████████| 8/8 [00:31<00:00,  3.66s/it]
+                                             
+{'loss': '0.3454', 'grad_norm': '4.875', 'learning_rate': '1e-05', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 342436, 'num_attended_tokens_seen': '4.588e+05', 'mean_token_accuracy': '0.8968', 'epoch': '2.667', 'num_input_tokens_seen': 458752, 'train_runtime': '31.02', 'train_tokens_per_second': '1.479e+04', 'step_time_seconds': '3.89', 'avg_step_time_seconds': '3.26', 'step_tokens_per_second': '1.683e+04', 'avg_tokens_per_second': '1.674e+04', 'step_cluster_tokens_per_second': '1.683e+04', 'avg_cluster_tokens_per_second': '1.674e+04', 'step_data_wait_seconds': '0.0002', 'avg_data_wait_seconds': '0.0903', 'allocated_gb': '49.85', 'reserved_gb': '82.43', 'peak_allocated_gb': '80.97', 'training_peak_allocated_gb': '80.97'}
+
+100%|██████████| 8/8 [00:31<00:00,  3.66s/it][INFO|trainer.py:2003] 2026-12-13 00:35:25,115 >> 
+
+Training completed. Do not forget to share your model on huggingface.co/models =)
+
+
+
+                                             
+{'train_runtime': '31.05', 'train_samples_per_second': '16.49', 'train_steps_per_second': '0.258', 'train_loss': '0.8125', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 342436, 'epoch': '2.667', 'num_input_tokens_seen': 458752, 'step_time_seconds': '3.89', 'avg_step_time_seconds': '3.26', 'step_tokens_per_second': '1.683e+04', 'avg_tokens_per_second': '1.674e+04', 'step_cluster_tokens_per_second': '1.683e+04', 'avg_cluster_tokens_per_second': '1.674e+04', 'step_data_wait_seconds': '0.0002', 'avg_data_wait_seconds': '0.0903', 'allocated_gb': '49.85', 'reserved_gb': '82.43', 'peak_allocated_gb': '80.97', 'training_peak_allocated_gb': '80.97'}
+
+100%|██████████| 8/8 [00:31<00:00,  3.66s/it][recording] RESULT {"tokens_per_second_per_gpu": 16334.644943807969, "peak_mem_allocated_gib": 80.96887731552124, "num_steps": 8}
+
+100%|██████████| 8/8 [00:31<00:00,  3.89s/it]
+12/13/2026 00:35:25 - INFO - halo.entrypoints.script - SFT training completed successfully!
+
+/usr/local/lib/python3.12/dist-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing` is deprecated and will be removed in v6. Use `activation_checkpointing` instead.
+  warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+/usr/local/lib/python3.12/dist-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing_kwargs` is deprecated and will be removed in v6. Use `activation_checkpointing_kwargs` instead.
+  warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+[INFO|training_args.py:1845] 2026-12-13 00:34:46,662 >> PyTorch: setting up devices
+/usr/local/lib/python3.12/dist-packages/transformers/hf_argparser.py:380: FutureWarning: `pad_token` is deprecated and will be removed in v2.0.0. Set `tokenizer.pad_token` directly and pass it as `processing_class` to the trainer instead.
+  obj = dtype(**inputs)
