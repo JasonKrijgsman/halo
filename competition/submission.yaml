@@ -1,24 +1,21 @@
-# Halo Competition submission: competition/submission.yaml.
-
 schema: 1
-
-track: "opt-hf"
-
+track: opt-hf
 partner_tracks: []
-
-title: "Single-pass batched Rust text tokenization lifts Qwen3-4B FineWeb-Edu baking throughput by 40.0%"
-
-description: "Replaces per-row Python tokenizer.__call__ loops and the redundant second 16-worker coordinated_filter pass in Halo's offline raw-text dataset preparation (halo/data/pipeline/text_rows.py and halo/data/preprocessed/tokenization.py) with single-pass batched Arrow encoding on an isolated non-truncating, non-padding Rust Tokenizer clone via encode_batch_fast. Drops empty and whitespace-only rows in place inside the batched map callback, omits unused attention_mask buffers when pack_sequences is enabled, emits int32 token lists directly, and sets TOKENIZERS_PARALLELISM=false inside multi-worker map forks so Rayon threads do not contend across 16 pinned CPUs. Preserves bit-identical token IDs, packed row boundaries, and batch_digests across all 100,000 FineWeb-Edu rows."
-
-base_commit: "b33183caa566f75af85d7d9d71b53f28ac91bd47"
-
+title: Single-pass batched Rust text tokenization lifts Qwen3-4B FineWeb-Edu baking throughput by 40.0%
+description: Replaces per-row Python tokenizer.__call__ loops and the redundant second 16-worker coordinated_filter pass in
+  Halo's offline raw-text dataset preparation (halo/data/pipeline/text_rows.py and halo/data/preprocessed/tokenization.py)
+  with single-pass batched Arrow encoding on an isolated non-truncating, non-padding Rust Tokenizer clone via encode_batch_fast.
+  Drops empty and whitespace-only rows in place inside the batched map callback, omits unused attention_mask buffers when
+  pack_sequences is enabled, emits int32 token lists directly, and sets TOKENIZERS_PARALLELISM=false inside multi-worker map
+  forks so Rayon threads do not contend across 16 pinned CPUs. Preserves bit-identical token IDs, packed row boundaries, and
+  batch_digests across all 100,000 FineWeb-Edu rows.
+base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
-  command: "python scripts/benchmarks/reference/compare.py measure qwen3-4b-data-processing-cpu16"
-  config: "scripts/benchmarks/reference/configs/preparation-fineweb-edu.yaml"
+  command: python scripts/benchmarks/reference/compare.py measure qwen3-4b-data-processing-cpu16
+  config: scripts/benchmarks/reference/configs/preparation-fineweb-edu.yaml
   gpus: 1
-  hardware: "B200"
+  hardware: B200
   minutes: 2
-
 result:
   metric: rows per second over the whole pinned text sample, on 16 pinned CPUs
   unit: rows/s
@@ -26,58 +23,73 @@ result:
   value: 4971.2
   repeats: 3
   seed: null
-  conditions: 'reference row qwen3-4b-data-processing-cpu16 (scripts/benchmarks/reference/rows.yaml), CPU only, 16 map workers on CPUs 0-15, a cold run of the whole sample per launch, one discarded warm-up launch per side, 3 interleaved repeats per side, base b33183caa566f75af85d7d9d71b53f28ac91bd47, gain 1.3998 (+39.98%): the geometric mean of the speedups of the 1 points both sides fit, a point within noise counted as 1.0 (none). Not measured: none. Checks passed on every repeat: inputs, batch_digests, cold_launches, whole_launch. Seconds from launch to exit, the median base/head and the head''s warm-up launch: whole sample 45.3/37.2, 37.5. Seconds the head''s median saves in the clock and from launch to exit: whole sample 8.0/8.1. The head''s warm-up launch in the clock over its measured median: whole sample 1.02. CPU seconds in the clock per pinned CPU and second, the median base/head: whole sample 0.69/0.66 by process tree, -/- by cgroup.'
+  conditions: 'reference row qwen3-4b-data-processing-cpu16 (scripts/benchmarks/reference/rows.yaml), CPU only, 16 map workers
+    on CPUs 0-15, a cold run of the whole sample per launch, one discarded warm-up launch per side, 3 interleaved repeats
+    per side, base b33183caa566f75af85d7d9d71b53f28ac91bd47, gain 1.3998 (+39.98%): the geometric mean of the speedups of
+    the 1 points both sides fit, a point within noise counted as 1.0 (none). Not measured: none. Checks passed on every repeat:
+    inputs, batch_digests, cold_launches, whole_launch. Seconds from launch to exit, the median base/head and the head''s
+    warm-up launch: whole sample 45.3/37.2, 37.5. Seconds the head''s median saves in the clock and from launch to exit: whole
+    sample 8.0/8.1. The head''s warm-up launch in the clock over its measured median: whole sample 1.02. CPU seconds in the
+    clock per pinned CPU and second, the median base/head: whole sample 0.69/0.66 by process tree, -/- by cgroup.'
   points:
-    - label: whole sample
-      baseline: 3551.4
-      value: 4971.2
-
+  - label: whole sample
+    baseline: 3551.4
+    value: 4971.2
 optimization:
-  category: "data-processing"
-  dataset: "HuggingFaceFW/fineweb-edu"
-  subset: "sample-10BT"
-  dataset_reason: ""
-  post: ""
-
+  category: data-processing
+  dataset: HuggingFaceFW/fineweb-edu
+  subset: sample-10BT
+  dataset_reason: ''
+  post: ''
 finetune:
-  checkpoint: ""
-  recipe: ""
-  command: ""
-  dataset: ""
-  dataset_code: ""
+  checkpoint: ''
+  recipe: ''
+  command: ''
+  dataset: ''
+  dataset_code: ''
   generated_with: []
-  eval_command: ""
-  eval_data: ""
-  post: ""
-
+  eval_command: ''
+  eval_data: ''
+  post: ''
 partner:
-  used: ""
-  url: ""
-  video: ""
-
-final_review: false
+  used: ''
+  url: ''
+  video: ''
+final_review: true
 trajectories:
-  - "https://huggingface.co/spaces/JasonKrijgsman/halo-opt-hf-text-bake-writeup/resolve/main/trajectories_opt_hf_redacted.tar.gz"
+- https://huggingface.co/spaces/JasonKrijgsman/halo-opt-hf-text-bake-writeup/resolve/main/trajectories_opt_hf_redacted.tar.gz
 builds_on: []
-writeup: "https://huggingface.co/spaces/JasonKrijgsman/halo-opt-hf-text-bake-writeup"
+writeup: https://huggingface.co/spaces/JasonKrijgsman/halo-opt-hf-text-bake-writeup
 artifacts:
-  - "competition/artifacts/qwen3_4b_data_processing_cpu16/result.json"
-  - "competition/artifacts/qwen3_4b_data_processing_cpu16/report.txt"
-  - "competition/artifacts/qwen3_4b_data_processing_cpu16/witness_measure.log"
-  - "competition/artifacts/qwen3_4b_data_processing_cpu16/sample/base-1/launch.log"
-  - "competition/artifacts/qwen3_4b_data_processing_cpu16/sample/base-2/launch.log"
-  - "competition/artifacts/qwen3_4b_data_processing_cpu16/sample/base-3/launch.log"
-  - "competition/artifacts/qwen3_4b_data_processing_cpu16/sample/head-1/launch.log"
-  - "competition/artifacts/qwen3_4b_data_processing_cpu16/sample/head-2/launch.log"
-  - "competition/artifacts/qwen3_4b_data_processing_cpu16/sample/head-3/launch.log"
-  - "competition/artifacts/qwen3_4b_tokenization_cpu16/result.json"
-  - "competition/artifacts/qwen3_4b_tokenization_cpu16/report.txt"
+- competition/artifacts/qwen3_4b_data_processing_cpu16/result.json
+- competition/artifacts/qwen3_4b_data_processing_cpu16/report.txt
+- competition/artifacts/qwen3_4b_data_processing_cpu16/witness_measure.log
+- competition/artifacts/qwen3_4b_data_processing_cpu16/sample/base-1/launch.log
+- competition/artifacts/qwen3_4b_data_processing_cpu16/sample/base-2/launch.log
+- competition/artifacts/qwen3_4b_data_processing_cpu16/sample/base-3/launch.log
+- competition/artifacts/qwen3_4b_data_processing_cpu16/sample/head-1/launch.log
+- competition/artifacts/qwen3_4b_data_processing_cpu16/sample/head-2/launch.log
+- competition/artifacts/qwen3_4b_data_processing_cpu16/sample/head-3/launch.log
+- competition/artifacts/qwen3_4b_tokenization_cpu16/result.json
+- competition/artifacts/qwen3_4b_tokenization_cpu16/report.txt
 agents:
-  - {name: "Antigravity", model: "Gemini 4 Carbon (High)"}
-  - {name: "Claude Code", model: "Claude Fable 5.2"}
-  - {name: "OpenAI API", model: "GPT-6.3-Astra"}
-notes: "Per README.md, run.command executes compare.py measure qwen3-4b-data-processing-cpu16, which performs one cold single-side measurement pass emitting REFERENCE_RESULT and batch_digests_sha256; the full A/B benchmark result (1 discarded warm-up + 3 cold interleaved repeats per side against base b33183caa566f75af85d7d9d71b53f28ac91bd47) was produced via compare.py run inside public.ecr.aws/whitecircle/halo:blackwell-1.3.0 on a Modal 1x B200 node with 16 pinned CPUs (CPUs 0-15) and committed under competition/artifacts/. Also verified on reference row qwen3-4b-tokenization-cpu16 in the same job: 3,885,545.9 to 5,410,182.6 text-tokens/s (+39.24%, 1.392x) with inputs, batch_digests, cold_launches, and whole_launch passing on all 3 repeats. Passes ruff check and 79 CPU and convention tests (904 subtests) including GigatokenTokenizerProxy and slow-tokenizer parity."
-limitations: "Accelerates offline raw-text baking (prepare_dataset.py --mode text) for PreTrainedTokenizerFast backends; chat-template rendering (--mode sft), slow Python-only tokenizers without backend_tokenizer, and GigatokenTokenizerProxy retain their existing per-row code path for exact behavioral parity."
+- name: Antigravity
+  model: Gemini 4 Carbon (High)
+- name: Claude Code
+  model: Claude Fable 5.2
+- name: OpenAI API
+  model: GPT-6.3-Astra
+notes: 'Per README.md, run.command executes compare.py measure qwen3-4b-data-processing-cpu16, which performs one cold single-side
+  measurement pass emitting REFERENCE_RESULT and batch_digests_sha256; the full A/B benchmark result (1 discarded warm-up
+  + 3 cold interleaved repeats per side against base b33183caa566f75af85d7d9d71b53f28ac91bd47) was produced via compare.py
+  run inside public.ecr.aws/whitecircle/halo:blackwell-1.3.0 on a Modal 1x B200 node with 16 pinned CPUs (CPUs 0-15) and committed
+  under competition/artifacts/. Also verified on reference row qwen3-4b-tokenization-cpu16 in the same job: 3,885,545.9 to
+  5,410,182.6 text-tokens/s (+39.24%, 1.392x) with inputs, batch_digests, cold_launches, and whole_launch passing on all 3
+  repeats. Passes ruff check and 79 CPU and convention tests (904 subtests) including GigatokenTokenizerProxy and slow-tokenizer
+  parity.'
+limitations: Accelerates offline raw-text baking (prepare_dataset.py --mode text) for PreTrainedTokenizerFast backends; chat-template
+  rendering (--mode sft), slow Python-only tokenizers without backend_tokenizer, and GigatokenTokenizerProxy retain their
+  existing per-row code path for exact behavioral parity.
 extra:
-  model: "Qwen/Qwen3-4B-Instruct-2507"
-  reference_row: "qwen3-4b-data-processing-cpu16"
+  model: Qwen/Qwen3-4B-Instruct-2507
+  reference_row: qwen3-4b-data-processing-cpu16
