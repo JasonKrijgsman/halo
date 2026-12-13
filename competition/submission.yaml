@@ -4,7 +4,7 @@ partner_tracks: []
 title: Looped-MoE post-training lifts Inkling-2-Mini trace auditing from 28.67% to 81.89%, bottlenecked by exact commit counting
 description: We fine-tuned thinkingmachines/Inkling-2-Mini with Halo SFT using rank-16 attention LoRA on TraceCheck (480 training
   and 120 disjoint validation traces). Across 3 seeds on 300 unseen-protocol traces, joint 4-field accuracy rose from 28.67%
-  to 81.89% (+53.22 pp, 2,000-draw item-level paired bootstrap 95% CI [+47.89, +58.56] pp, p < 0.0005 with 0/2,000 nonpositive
+  to 81.89% (+53.22 pp, 2,000-draw item-level paired bootstrap 95% CI [+47.89, +58.56] pp, two-sided add-one p < 0.001 with 0/2,000 nonpositive
   bootstrap differences observed). Verdict Macro-F1 reached 99.25% (from 53.43%) and root-step localization reached 99.50%
   (from 53.50%), leaving exact pre-fault committed-operation counting (81.89%, from 31.11%) as the primary bottleneck on
   synthetic 4-invariant traces. LoRA SFT ran on 1x Modal B200; 3-seed exact-bfloat16 evaluation ran locally on 1x RTX 5090

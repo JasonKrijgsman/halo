@@ -19,7 +19,7 @@ Post-training lifts verdict Macro-F1 to `99.25%` and violated-invariant plus roo
 ## Result
 
 We evaluated base `thinkingmachines/Inkling-2-Mini` and our Halo LoRA adapter in exact `bfloat16` across 3 locked seeds (`20261212, 20261213, 20261214`) on 300 unseen-protocol traces and 128 general regression items.
-The 2,000-draw item-level paired bootstrap produced a 95% confidence interval of `+47.89` to `+58.56` percentage points (`[+47.89, +58.56]` pp), with `0/2,000` nonpositive bootstrap differences observed (`p < 0.0005`).
+The 2,000-draw item-level paired bootstrap produced a 95% confidence interval of `+47.89` to `+58.56` percentage points (`[+47.89, +58.56]` pp), with `0/2,000` nonpositive bootstrap differences observed (`two-sided add-one p < 0.001`).
 LoRA SFT ran on one Modal `B200` GPU in `285.0` s.
 The 3-seed paired evaluation was measured locally on one `32` GiB `RTX 5090` inside `public.ecr.aws/whitecircle/halo:blackwell-1.3.0` in `12,469.04` s using pinned PCIe expert streaming; `run.hardware: B200` targets a single `B200` GPU where all `52.8` GB `bfloat16` weights stay resident in GPU memory, with an estimated rerun runtime of about `14` minutes.
 
