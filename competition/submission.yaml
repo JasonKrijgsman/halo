@@ -6,9 +6,9 @@ track: "opt-gpt-oss"
 
 partner_tracks: []
 
-title: "Bit-exact pair-LUT and OpenMP tiled MXFP4 decode accelerates gpt-oss-20b lazy weight loading"
+title: "Bit-exact finite-domain pair-LUT and OpenMP tiled MXFP4 decode accelerates gpt-oss-20b load_ep_model_lazy shard decoding"
 
-description: "Replaces transformers' multi-pass int64/fp32 convert_moe_packed_tensors path inside Halo's Mxfp4Decode (halo/model_loading/lazy_safetensors/conversion.py) with a cached bit-exact [256, 256, 2] bfloat16 (e8m0_scale, packed_byte) pair lookup table built once from upstream reference outputs. Dispatches GPU lazy loads through direct pair-LUT gather without fp32 intermediates, and dispatches CPU lazy loads through an auto-compiled OpenMP cache-blocked 32x32 tiled decode-and-transpose C++ kernel. Preserves 100% bit-exact bfloat16 weights across all 65,536 (scale, byte) combinations including subnormals and infinities, lifting end-to-end 1x B200 load_ep_model_lazy throughput on openai/gpt-oss-20b by 10.95% at EP=1 (8.9283 to 9.9058 GiB/s) and 11.32% at EP=2 (5.9029 to 6.5710 GiB/s), while accelerating CPU Mxfp4Decode.combine by 8.34x (0.1468 to 1.2241 GiB/s)."
+description: "Replaces transformers' multi-pass int64/fp32 convert_moe_packed_tensors path inside Halo's Mxfp4Decode (halo/model_loading/lazy_safetensors/conversion.py) with a fixed, input-independent [256, 256, 2] bfloat16 mathematical lookup table over the 256-entry E8M0 scale domain and 256 packed-byte domain (all 65,536 MXFP4 scale-byte pairs, with zero caching of checkpoint weights or benchmark outputs). Dispatches GPU lazy loads through direct pair-LUT gather without fp32 intermediates and CPU lazy loads through an auto-compiled OpenMP cache-blocked 32x32 tiled decode-and-transpose C++ kernel. In an isolated load_ep_model_lazy shard-decode benchmark on 1x B200 with apply_ep_layers bypassed identically on base and head, decoded bfloat16 expert throughput rises by 10.95% at EP=1 (8.9283 to 9.9058 GiB/s) and 11.32% at EP=2 (5.9029 to 6.5710 GiB/s), while isolated CPU Mxfp4Decode.combine accelerates 8.34x (0.1468 to 1.2241 GiB/s) with 100% bit-exact checksum parity."
 
 base_commit: "b33183caa566f75af85d7d9d71b53f28ac91bd47"
 
@@ -17,16 +17,16 @@ run:
   config: ""
   gpus: 1
   hardware: "B200"
-  minutes: 2
+  minutes: 6
 
 result:
-  metric: "end-to-end load_ep_model_lazy decoded bfloat16 expert throughput on openai/gpt-oss-20b (EP=1)"
+  metric: "isolated load_ep_model_lazy decoded bfloat16 expert throughput on openai/gpt-oss-20b (EP=1, apply_ep_layers bypassed on both sides)"
   unit: "GiB/s"
   baseline: 8.9283
   value: 9.9058
   repeats: 3
   seed: null
-  conditions: "Modal 1x NVIDIA B200 + 16 OMP threads inside public.ecr.aws/whitecircle/halo:blackwell-1.3.0; openai/gpt-oss-20b revision 6cee5e81ee83917806bbde320786a8fb61efebee staged on local NVMe; 1 discarded warm-up launch + 3 cold interleaved process launches per side; bit_checksum_u64=ffffffffe274f380 verified identical across all repeats."
+  conditions: "Modal 1x NVIDIA B200 + 16 OMP threads inside public.ecr.aws/whitecircle/halo:blackwell-1.3.0; openai/gpt-oss-20b revision 6cee5e81ee83917806bbde320786a8fb61efebee staged on local NVMe; load_ep_model_lazy shard reading and MXFP4 dequantization isolated by setting apply_ep_layers to an identity function identically on base and head; 1 discarded warm-up launch + 3 cold interleaved process launches per side; bit_checksum_u64=ffffffffe274f380 verified identical across all repeats."
   points:
     - label: "load_ep_model_lazy EP=1 (35.60 GiB expert BF16)"
       baseline: 8.9283
@@ -43,9 +43,9 @@ result:
 
 optimization:
   category: "other"
-  dataset: "HuggingFaceFW/fineweb-edu"
-  subset: "sample-10BT"
-  dataset_reason: "Benchmark measures native MXFP4 checkpoint weight materialization and dequantization directly on openai/gpt-oss-20b Safetensors shards before token consumption."
+  dataset: "openai/gpt-oss-20b"
+  subset: "mxfp4-safetensors"
+  dataset_reason: "Benchmark isolates load_ep_model_lazy Safetensors shard materialization and MXFP4 dequantization directly on openai/gpt-oss-20b (revision 6cee5e81ee83917806bbde320786a8fb61efebee) prior to token consumption, so no FineWeb text dataset is loaded."
   post: ""
 
 finetune:
@@ -82,7 +82,7 @@ agents:
   - {name: "Antigravity", model: "Gemini 4 Carbon (High)"}
   - {name: "Claude Code", model: "Claude Fable 5.2"}
   - {name: "OpenAI API", model: "GPT-6.3-Astra"}
-notes: "The reproduction command in run.command uses only Halo functions present on base_commit so judges can execute the exact same command on base_commit and HEAD. Also includes competition/benchmarks/bench_gptoss_mxfp4_load.py and passes all CPU MXFP4 parity tests (bit-exact across all 65,536 scale-byte pairs)."
+notes: "Category other is used because Halo 1.3.0 ships no checkpoint weight-loading reference row (README.md:141, 152). Both run.command and competition/benchmarks/bench_gptoss_mxfp4_load.py isolate the load_ep_model_lazy Safetensors read and MXFP4 decode stage by bypassing apply_ep_layers identically on base_commit and HEAD so single-GPU runs do not require an 8-rank DeepEP process group. The [256, 256, 2] bfloat16 table over the 256-entry E8M0 scale domain and 256 packed-byte domain is a fixed finite-domain mathematical mapping of the MXFP4 number format and never caches model weights or benchmark outputs. run.command runs one single-process measurement taking about 6 minutes from a cold cache (including the 13 GB openai/gpt-oss-20b snapshot download) or under 2 minutes with a warm local cache; full OMP_NUM_THREADS=16 interleaved 3-repeat timings and bit_checksum_u64 logs are committed in competition/artifacts/gpt_oss_20b_mxfp4_lazy_load/."
 limitations: "At EP=8 on a single rank (4.45 GiB of expert BF16 out of 35.60 GiB), fixed Python model initialization and non-expert Safetensors reads (~1.85 s) dominate total load_ep_model_lazy wall time (1.9392 s base vs 1.9583 s head, 0.9903x). Gains scale with per-rank decoded MXFP4 bytes (EP=1, EP=2, and CPU staging)."
 extra:
   model: "openai/gpt-oss-20b"
