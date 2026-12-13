@@ -5,8 +5,9 @@ title: Fused output-scaled softcap head CE cuts Muse-Glimmer-30B 1k batch-32 pea
   1.276x on 1x B200
 description: We fused Muse-Glimmer-30B output_multiplier scaling and 20*tanh(x/20) logit softcapping into chunked Liger linear
   cross-entropy and routed weighted sandwich norms through LigerRMSNormFunction with unit offset. Across 3 cold interleaved
-  repeats on one B200 GPU, 1k batch-32 peak allocated VRAM drops from 165.88 GiB to 95.91 GiB (-69.98 GiB) while step throughput
-  rises from 4,169.38 to 5,319.58 tok/s (1.276x), and 1k batch-1 throughput rises from 3,083.60 to 3,546.41 tok/s (1.150x).
+  repeats on one B200 GPU, 1k batch-32 peak allocated VRAM drops by 69.98 GiB from unrounded peak allocations (165.88 to 95.91
+  GiB displayed; 165.8847 minus 95.9086 = 69.9761 GiB) while step throughput rises from 4,169.38 to 5,319.58 tok/s (1.276x),
+  and 1k batch-1 throughput rises from 3,083.60 to 3,546.41 tok/s (1.150x).
 base_commit: b33183caa566f75af85d7d9d71b53f28ac91bd47
 run:
   command: python scripts/benchmarks/reference/compare.py measure muse-glimmer-30b-sft-lora-1gpu --point 1024x32

@@ -22,7 +22,7 @@ It fuses output-scaled softcapped chunked cross-entropy and routes weighted deco
 We measured `base_commit` and `opt-meta-glimmer-head` inside `public.ecr.aws/whitecircle/halo:blackwell-1.3.0` on one `B200` GPU with 3 cold interleaved repeats per side (`seed=42`, 8 steps, measured steps 6 to 8).
 Both sides trained identical canonical pre-tokenized `HuggingFaceH4/ultrachat_200k` (`train_sft` split, revision `8049631c405ae6576f93f445c6b8166f76f5505a`) rows built for `muse-glimmer-30b-sft-lora-1gpu`.
 Because only the `1024x1` and `1024x32` operating points were measured with 3 repeats rather than the full 12-point `1k` to `32k` `sft-step-time` sweep, this entry uses `category: other` (`README.md` lists `other` workloads on `Muse Glimmer 30B`).
-Headline `step throughput at 1k tokens, batch 32` rose from `4169.38` to `5319.58` `tokens per second per GPU` (`1.276x`), while peak allocated VRAM fell from `165.88` to `95.91` `GiB` (`-69.98` `GiB`) with passing `batch_digests`, `step1_loss`, `loss_band`, and `loss_mean` checks.
+Headline `step throughput at 1k tokens, batch 32` rose from `4169.38` to `5319.58` `tokens per second per GPU` (`1.276x`), while peak allocated VRAM fell by 69.98 GiB from unrounded peak allocations (165.88 to 95.91 GiB displayed, from `165.8847` to `95.9086` GiB) with passing `batch_digests`, `step1_loss`, `loss_band`, and `loss_mean` checks.
 
 - `seq 1k, batch 1`: `3083.60` to `3546.41` tok/s (`1.150x`), peak VRAM `61.01` to `58.87` GiB.
 - `seq 1k, batch 32`: `4169.38` to `5319.58` tok/s (`1.276x`), peak VRAM `165.88` to `95.91` GiB.
