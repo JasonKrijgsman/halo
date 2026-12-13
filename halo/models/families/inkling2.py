@@ -12,12 +12,18 @@ import torch.nn as nn
 import torch.nn.functional as F
 import transformers.models.inkling2.modeling_inkling2 as inkling2_modeling
 import transformers.models.inkling2_loop.modeling_inkling2_loop as inkling2_loop_modeling
+from liger_kernel.transformers.model.loss_utils import LigerForCausalLMLoss, unpack_cross_entropy_result
 
+from halo.env import env_flag
+from halo.kernels.inkling_softglu import inkling_softglu
 from halo.models.attention.inkling2_relative_flex import INKLING2_RELATIVE_FLEX
 from halo.models.gradient_checkpointing import patch_layer_forward
 from halo.models.introspection.param_roles import FP32_INTERLAYER_RESIDUAL_ATTR
 from halo.models.segment_markers import positions_restart
 from halo.models.upstream.upstream_guard import takes_legacy_cache_names, verify_upstream_parameters
+
+_FUSED_HEAD_ENABLED = env_flag("HALO_INKLING_FUSED_HEAD", True)
+_FUSED_RMSNORM_ENABLED = env_flag("HALO_INKLING_FUSED_RMSNORM", True)
 
 # ``Inkling2TopKRouter``'s renormalization floor.
 _TOPK_WEIGHT_NORM_EPS = 1e-20
@@ -275,6 +281,122 @@ def _dynamic_short_convolution_forward(upstream):
 
 
 _CONVOLUTION_PARAMETERS = ("self", "hidden_states", "dynamic_input", "cache", "conv_mask", "cache_offset", "kwargs")
+_CAUSAL_LM_PARAMETERS = (
+    "self",
+    "input_ids",
+    "attention_mask",
+    "position_ids",
+    "cache",
+    "inputs_embeds",
+    "labels",
+    "use_cache",
+    "logits_to_keep",
+    "kwargs",
+)
+
+
+def _softcapped_swiglu_forward(self, gate: torch.Tensor, up: torch.Tensor) -> torch.Tensor:
+    """Single-pass strided Triton softcapped SwiGLU on CUDA, fp32 eager fallback elsewhere."""
+    return inkling_softglu(gate, up, float(self.gate_softcap.softcap), float(self.up_softcap.softcap))
+
+
+def _rms_norm_forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
+    """Fused ATen CUDA fp32 RMSNorm; upstream fp32 eager fallback on CPU."""
+    input_dtype = hidden_states.dtype
+    if hidden_states.is_cuda and _FUSED_RMSNORM_ENABLED:
+        return F.rms_norm(
+            hidden_states.float(),
+            (hidden_states.shape[-1],),
+            self.weight.float(),
+            self.variance_epsilon,
+        ).to(input_dtype)
+    hidden_states = hidden_states.to(torch.float32)
+    variance = hidden_states.pow(2).mean(-1, keepdim=True)
+    hidden_states = hidden_states * torch.rsqrt(variance + self.variance_epsilon)
+    return (self.weight * hidden_states).to(input_dtype)
+
+
+def _can_fuse_causal_lm_head(model: nn.Module, labels: torch.Tensor | None, logits_to_keep, kwargs: dict) -> bool:
+    if not (_FUSED_HEAD_ENABLED and model.training and labels is not None):
+        return False
+    if kwargs.get("return_dict", True) is False:
+        return False
+    if not (isinstance(logits_to_keep, int) and logits_to_keep == 0):
+        return False
+    if not labels.is_cuda:
+        return False
+    lm_head = getattr(model, "lm_head", None)
+    if type(lm_head) is not nn.Linear or lm_head.bias is not None:
+        return False
+    if hasattr(lm_head.weight, "_local_tensor"):
+        return False
+    return not any(getattr(m, "base_layer", None) is lm_head for m in model.modules())
+
+
+def _causal_lm_forward(upstream, output_cls):
+    """On CUDA training forwards with labels, fuse ``lm_head`` + ``logit_softcap`` + cross-entropy via Liger FLCE so
+    the full ``[batch, seq, vocab]`` fp32 logit and softcap buffers are never materialized."""
+
+    @functools.wraps(upstream)
+    def forward(
+        self,
+        input_ids: torch.LongTensor | None = None,
+        attention_mask: torch.Tensor | None = None,
+        position_ids: torch.LongTensor | None = None,
+        cache=None,
+        inputs_embeds: torch.Tensor | None = None,
+        labels: torch.LongTensor | None = None,
+        use_cache: bool | None = None,
+        logits_to_keep: int | torch.Tensor = 0,
+        **kwargs,
+    ):
+        if not _can_fuse_causal_lm_head(self, labels, logits_to_keep, kwargs):
+            return upstream(
+                self,
+                input_ids=input_ids,
+                attention_mask=attention_mask,
+                position_ids=position_ids,
+                cache=cache,
+                inputs_embeds=inputs_embeds,
+                labels=labels,
+                use_cache=use_cache,
+                logits_to_keep=logits_to_keep,
+                **kwargs,
+            )
+        if "past_key_values" in kwargs and cache is None:
+            cache = kwargs.pop("past_key_values")
+        outputs = self.model(
+            input_ids=input_ids,
+            attention_mask=attention_mask,
+            position_ids=position_ids,
+            cache=cache,
+            inputs_embeds=inputs_embeds,
+            use_cache=use_cache,
+            **kwargs,
+        )
+        hidden_states = outputs.last_hidden_state
+        if hidden_states.dtype != self.lm_head.weight.dtype:
+            hidden_states = hidden_states.to(self.lm_head.weight.dtype)
+        loss = unpack_cross_entropy_result(
+            LigerForCausalLMLoss(
+                hidden_states=hidden_states,
+                lm_head_weight=self.lm_head.weight,
+                labels=labels,
+                hidden_size=hidden_states.shape[-1],
+                final_logit_softcapping=float(self.logit_softcap.softcap),
+                **kwargs,
+            )
+        )[0]
+        return output_cls(
+            loss=loss,
+            logits=None,
+            cache=outputs.cache,
+            hidden_states=outputs.hidden_states,
+            attentions=outputs.attentions,
+            router_logits=outputs.router_logits,
+        )
+
+    return forward
 
 
 def _patch_module(modeling, prefix: str, decoder_layers: tuple[str, ...]) -> None:
@@ -291,6 +413,7 @@ def _patch_module(modeling, prefix: str, decoder_layers: tuple[str, ...]) -> Non
         "relative_position_bias": cls("RelativePositionBias").forward,
         "short_convolution": cls("ShortConvolution").forward,
         "dynamic_short_convolution": cls("DynamicShortConvolution").forward,
+        "causal_lm": cls("ForCausalLM").forward,
     }
     verify_upstream_parameters(router.forward, ("self", "hidden_states"), "_router_forward")
     verify_upstream_parameters(
@@ -309,6 +432,27 @@ def _patch_module(modeling, prefix: str, decoder_layers: tuple[str, ...]) -> Non
         cls("BlockAttentionResidual").forward,
         ("self", "block_states", "partial_block_states"),
         "_block_attention_residual_forward",
+    )
+    verify_upstream_parameters(
+        cls("SoftcappedSwiGLU").forward,
+        ("self", "gate", "up"),
+        "_softcapped_swiglu_forward",
+    )
+    verify_upstream_parameters(
+        cls("RMSNorm").forward,
+        ("self", "hidden_states"),
+        "_rms_norm_forward",
+    )
+    verify_upstream_parameters(
+        upstream["causal_lm"],
+        _CAUSAL_LM_PARAMETERS,
+        "_causal_lm_forward",
+    )
+    patch_layer_forward(cls("SoftcappedSwiGLU"), _softcapped_swiglu_forward)
+    patch_layer_forward(cls("RMSNorm"), _rms_norm_forward)
+    patch_layer_forward(
+        cls("ForCausalLM"),
+        _causal_lm_forward(upstream["causal_lm"], cls("CausalLMOutputWithPast")),
     )
     patch_layer_forward(router, _router_forward)
     modeling.get_relative_distance = _relative_distance_forward(upstream["relative_distance"])
