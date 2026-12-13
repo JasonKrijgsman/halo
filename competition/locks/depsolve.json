@@ -18,7 +18,7 @@
   ],
   "temperature": 0.2,
   "top_p": 0.95,
-  "max_new_tokens": 512,
+  "max_new_tokens": 192,
   "max_length": 1536,
   "batch_size": 16,
   "bootstrap_draws": 2000

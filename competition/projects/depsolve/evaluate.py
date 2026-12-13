@@ -201,6 +201,7 @@ def evaluate_depsolve_split(
             [m for m in r["messages"] if m["role"] != "assistant"],
             tokenize=False,
             add_generation_prompt=True,
+            enable_thinking=False,
         )
         for r in rows
     ]
@@ -294,6 +295,7 @@ def score_general_regression(
             [{"role": "user", "content": it["prompt"]}],
             tokenize=False,
             add_generation_prompt=True,
+            enable_thinking=False,
         )
         for it in items
     ]
